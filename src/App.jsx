@@ -5,7 +5,8 @@ import { PrivacyPage } from "./PrivacyPage.jsx";
 import { CookiesPage } from "./CookiesPage.jsx";
 import { PrivacyDataPage } from "./PrivacyDataPage.jsx";
 import { ClinicalDisclaimerPage } from "./ClinicalDisclaimerPage.jsx";
-import { ClinicalAssessmentScreen, ProgressScreen, SafetyResourcesCard } from "./ClinicalAssessments.jsx";
+import { CrisisResourcesPage } from "./CrisisResourcesPage.jsx";
+import { ClinicalAssessmentScreen, ProgressScreen } from "./ClinicalAssessments.jsx";
 
 const BACKEND_URL = "https://mindtranceform-backend.onrender.com";
 const supabase = createClient(
@@ -396,6 +397,7 @@ const LEGAL_VIEWS_BY_PATH = {
   "/cookies": "cookies",
   "/privacy-data": "privacyData",
   "/clinical-disclaimer": "clinicalDisclaimer",
+  "/crisis-resources": "crisisResources",
 };
 
 // In-app browser detection (TikTok/Instagram/Facebook/Line webviews). These wrap pages in
@@ -492,6 +494,8 @@ function Footer({ onOpenModal, onHowToUse, onNav }) {
       <button style={linkStyle} onClick={() => nav("privacyData")}>Data handling</button>
       <span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span>
       <button style={linkStyle} onClick={() => onOpenModal("disclaimer")}>Clinical Disclaimer</button>
+      <span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span>
+      <button style={linkStyle} onClick={() => nav("crisisResources")}>Support &amp; Crisis Resources</button>
       {onHowToUse && <><span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span><button style={linkStyle} onClick={onHowToUse}>How to use</button></>}
     </div>
   );
@@ -1166,10 +1170,9 @@ export default function MindTranceformApp() {
   const [inAppBrowser] = useState(() => detectInAppBrowser());
   const [iabBannerDismissed, setIabBannerDismissed] = useState(() => !!localStorage.getItem("mt_iab_dismissed"));
 
-  // PHQ-9 / GAD-7 clinical assessments + progress
+  // PHQ-8 / GAD-7 clinical assessments + progress
   const [caStatus, setCaStatus]                     = useState(null); // GET /clinical-assessments/status response
   const [caBannerDismissed, setCaBannerDismissed]   = useState(false);
-  const [safetyCardEvent, setSafetyCardEvent]       = useState(null); // { id, assessment_id, shown_at } | null
   // In-progress assessment draft (phase/qIndex/answers), reported up by
   // ClinicalAssessmentScreen's onProgress. Null when on the intro/done screen or not
   // in the flow at all. Persisted via mt_session_state so a screen-lock/backgrounded-tab
@@ -1538,23 +1541,14 @@ useEffect(() => {
     return () => subscription.unsubscribe();
   }, []);
 
-  // PHQ-9/GAD-7: check for a pending (unacknowledged) item-9 safety event on
-  // login, and again whenever the tab regains focus/visibility — this is how
-  // "re-opening the app re-shows the card if not acknowledged" is satisfied
-  // in a web app. Also refreshes baseline/re-offer status for the assessment banner.
+  // PHQ-8/GAD-7: refresh baseline/re-offer status for the assessment banner on
+  // login. (There used to also be a visibilitychange/focus poll for a pending
+  // item-9 safety event here — removed along with item 9 itself; see
+  // Discussions/code-prompts/phq8-conversion-crisis-card-item9-purge.md. Crisis
+  // resources are now a persistent page, not something polled for.)
   useEffect(() => {
     if (!user?.email) return;
-    checkSafetyPending();
     fetchClinicalStatus();
-    function onVisible() {
-      if (document.visibilityState === "visible") checkSafetyPending();
-    }
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
@@ -1589,7 +1583,7 @@ useEffect(() => {
     } catch {}
   }
 
-  // ─── PHQ-9 / GAD-7 clinical assessments ────────────────────────────────────
+  // ─── PHQ-8 / GAD-7 clinical assessments ────────────────────────────────────
   async function fetchClinicalStatus() {
     try {
       const token = await getToken();
@@ -1603,36 +1597,7 @@ useEffect(() => {
     }
   }
 
-  // Checks for an unacknowledged item-9 safety event and shows the resources
-  // card if one exists. Called on login and whenever the tab regains focus,
-  // so the card re-appears on "re-opening the app" until acknowledged.
-  async function checkSafetyPending() {
-    try {
-      const token = await getToken();
-      const res = await fetch(`${BACKEND_URL}/clinical-assessments/safety-pending`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (data.success && data.pending) setSafetyCardEvent(data.event);
-    } catch (e) {
-      console.error("[clinical-assessments/safety-pending] error:", e.message);
-    }
-  }
-
-  async function acknowledgeSafetyEvent() {
-    if (!safetyCardEvent) return;
-    const token = await getToken();
-    const res = await fetch(`${BACKEND_URL}/clinical-assessments/safety-events/${safetyCardEvent.id}/acknowledge`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    if (!data.success) throw new Error(data.message || "acknowledge_failed");
-    setSafetyCardEvent(null);
-  }
-
-  // Submits one instrument's answers. Returns the backend response so the
-  // caller (ClinicalAssessmentScreen) can react to requiresSafetyAck.
+  // Submits one instrument's answers.
   async function submitClinicalAssessment(instrument, responses) {
     const token = await getToken();
     const res = await fetch(`${BACKEND_URL}/clinical-assessments`, {
@@ -1642,9 +1607,6 @@ useEffect(() => {
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.message || "submit_failed");
-    if (data.requiresSafetyAck && data.safetyEventId) {
-      setSafetyCardEvent({ id: data.safetyEventId, assessment_id: data.id, shown_at: new Date().toISOString() });
-    }
     fetchClinicalStatus(); // refresh baseline/re-offer status for both instruments
     return data;
   }
@@ -2293,7 +2255,6 @@ useEffect(() => {
   const modal = (
     <>
       {legalModal && <LegalModal type={legalModal} onClose={() => setLegalModal(null)} />}
-      {safetyCardEvent && <SafetyResourcesCard onAcknowledge={acknowledgeSafetyEvent} />}
     </>
   );
   const footer = <Footer onOpenModal={setLegalModal} onNav={setView} onHowToUse={() => { setSafetyReturn("home"); setView("safety"); }} />;
@@ -2355,6 +2316,7 @@ useEffect(() => {
   if (view === "cookies")     return <CookiesPage     onBack={() => window.history.length > 1 ? window.history.back() : setView("landing")} />;
   if (view === "privacyData") return <PrivacyDataPage onBack={() => window.history.length > 1 ? window.history.back() : setView("home")} />;
   if (view === "clinicalDisclaimer") return <ClinicalDisclaimerPage onBack={() => window.history.length > 1 ? window.history.back() : setView("landing")} />;
+  if (view === "crisisResources")    return <CrisisResourcesPage    onBack={() => window.history.length > 1 ? window.history.back() : setView("landing")} />;
 
   // ── LANDING ──
   if (view === "landing") {
@@ -3232,12 +3194,11 @@ useEffect(() => {
     );
   }
 
-  // ── PHQ-9 / GAD-7 CLINICAL ASSESSMENT ──
+  // ── PHQ-8 / GAD-7 CLINICAL ASSESSMENT ──
   if (view === "clinicalAssessment") return (
     <ClinicalAssessmentScreen
-      content={caStatus || { stem: "", answerScale: [], phq9Items: [], gad7Items: [], attribution: "" }}
+      content={caStatus || { stem: "", answerScale: [], phq8Items: [], gad7Items: [], attribution: "" }}
       caStatus={caStatus}
-      awaitingSafetyAck={!!safetyCardEvent}
       onSubmit={submitClinicalAssessment}
       onSkip={() => { setCaDraft(null); setView("home"); }}
       onDone={(dest) => { setCaDraft(null); setCaBannerDismissed(true); if (dest === "progress") { setView("progress"); fetchProgress(); } else { setView("home"); } }}
@@ -3927,10 +3888,10 @@ useEffect(() => {
               ✦ {welcomeMsg}
             </div>
           )}
-          {!user?.is_anonymous && caStatus && !caBannerDismissed && (caStatus.phq9.shouldOffer || caStatus.gad7.shouldOffer) && (
+          {!user?.is_anonymous && caStatus && !caBannerDismissed && (caStatus.phq8.shouldOffer || caStatus.gad7.shouldOffer) && (
             <div style={{ ...S.infoBox, marginBottom: "1.25rem", textAlign: "center", borderColor: "rgba(168,216,200,0.35)" }}>
               <div style={{ fontSize: "0.87rem", color: "#e8e6f0", marginBottom: "0.65rem" }}>
-                {(!caStatus.phq9.hasTaken && !caStatus.gad7.hasTaken)
+                {(!caStatus.phq8.hasTaken && !caStatus.gad7.hasTaken)
                   ? "Take a quick 2-minute wellness check-in to start tracking your progress"
                   : "Time for your 2-week wellness check-in"}
               </div>

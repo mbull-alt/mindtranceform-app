@@ -1,89 +1,24 @@
 import { useEffect, useState } from "react";
 import { S, StarField, Logo } from "./App.jsx";
 
-// ─── PHQ-9 / GAD-7 — validated clinical screening instruments ────────────────
-// Wired to mindtranceform-backend commit b822583:
+// ─── PHQ-8 / GAD-7 — validated clinical screening instruments ────────────────
+// Wired to mindtranceform-backend:
 //   POST /clinical-assessments
 //   GET  /clinical-assessments/status
-//   GET  /clinical-assessments/safety-pending
-//   POST /clinical-assessments/safety-events/:id/acknowledge
 //   GET  /progress (clinicalAssessmentTrend field)
 // Item text/stem/answer scale/attribution all come from the backend
 // (GET /clinical-assessments/status) so this file never hardcodes or
 // rewords the instruments.
+//
+// PHQ-8 (not PHQ-9): item 9, the suicidal-ideation item, was removed from
+// the app entirely per Discussions/code-prompts/phq8-conversion-crisis-card-item9-purge.md.
+// There is no triggered safety card here anymore — crisis resources are a
+// persistent, always-reachable page (see CrisisResourcesPage.jsx) rather
+// than something shown only in response to a specific answer.
 
-const MAX_SCORE = { phq9: 27, gad7: 21 };
-const INSTRUMENT_LABEL = { phq9: "PHQ-9", gad7: "GAD-7" };
-const INSTRUMENT_SUBLABEL = { phq9: "depression screening", gad7: "anxiety screening" };
-
-// ─── Safety resources card ────────────────────────────────────────────────────
-// Non-dismissible by design: no tap-outside-to-close, no ✕ button, no Escape
-// handler. The only way off this screen is a successful acknowledge call.
-// Do NOT add a close affordance here — see
-// Discussions/code-prompts/phq9-gad7-assessment-reporting.md Section 3.
-export function SafetyResourcesCard({ onAcknowledge }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function handleAcknowledge() {
-    setBusy(true);
-    setError("");
-    try {
-      await onAcknowledge();
-    } catch (e) {
-      setError("Something went wrong — please tap again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div
-      style={{
-        position: "fixed", inset: 0, background: "rgba(0,0,0,0.88)", zIndex: 9999,
-        display: "flex", alignItems: "center", justifyContent: "center", padding: "1.5rem 1rem",
-      }}
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="safety-card-title"
-    >
-      <div
-        style={{
-          background: "#0d1030", border: "0.5px solid rgba(232,144,144,0.35)",
-          borderRadius: 20, padding: "2rem 1.75rem", maxWidth: 460, width: "100%",
-        }}
-      >
-        <div id="safety-card-title" style={{ fontSize: "1.15rem", fontWeight: 400, color: "#e8e6f0", lineHeight: 1.5, marginBottom: "1.25rem" }}>
-          We noticed your answer to the last question. If you're having thoughts of harming yourself, you don't have to go through it alone.
-        </div>
-
-        <div style={{ background: "rgba(232,144,144,0.08)", border: "0.5px solid rgba(232,144,144,0.25)", borderRadius: 14, padding: "1.1rem 1.25rem", marginBottom: "1.25rem" }}>
-          <div style={{ fontSize: "0.92rem", color: "#e8e6f0", marginBottom: "0.6rem" }}>
-            <strong>988 Suicide &amp; Crisis Lifeline</strong> — call or text 988, available 24/7
-          </div>
-          <div style={{ fontSize: "0.92rem", color: "#e8e6f0" }}>
-            <strong>Crisis Text Line</strong> — text HOME to 741741
-          </div>
-        </div>
-
-        <div style={{ fontSize: "0.8rem", color: "#8a879e", lineHeight: 1.65, marginBottom: "1.5rem" }}>
-          Mind Tranceform is a self-guided wellness tool, not a crisis service or a substitute for professional care.
-          If you're in immediate danger, please call 911 or go to your nearest emergency room.
-        </div>
-
-        {error && <div style={{ ...S.errorBox, marginBottom: "1rem" }}>{error}</div>}
-
-        <button
-          style={{ ...S.btnPrimary, width: "100%", opacity: busy ? 0.6 : 1, cursor: busy ? "wait" : "pointer" }}
-          onClick={handleAcknowledge}
-          disabled={busy}
-        >
-          {busy ? "…" : "I understand"}
-        </button>
-      </div>
-    </div>
-  );
-}
+const MAX_SCORE = { phq8: 24, gad7: 21 };
+const INSTRUMENT_LABEL = { phq8: "PHQ-8", gad7: "GAD-7" };
+const INSTRUMENT_SUBLABEL = { phq8: "depression screening", gad7: "anxiety screening" };
 
 // ─── Answer picker for one question ───────────────────────────────────────────
 function AnswerOptions({ answerScale, value, onSelect }) {
@@ -122,63 +57,45 @@ function AnswerOptions({ answerScale, value, onSelect }) {
 
 function computeInitialPhase(caStatus) {
   if (!caStatus) return "intro";
-  const neitherTaken = !caStatus.phq9.hasTaken && !caStatus.gad7.hasTaken;
+  const neitherTaken = !caStatus.phq8.hasTaken && !caStatus.gad7.hasTaken;
   if (neitherTaken) return "intro";
-  if (caStatus.phq9.shouldOffer) return "phq9";
+  if (caStatus.phq8.shouldOffer) return "phq8";
   if (caStatus.gad7.shouldOffer) return "gad7";
   return "done";
 }
 
-// ─── Assessment screen: intro → PHQ-9 → (safety card if triggered) → GAD-7 → done ─
+// ─── Assessment screen: intro → PHQ-8 → GAD-7 → done ─────────────────────────
 // Baseline offered once (post-onboarding); re-offered per instrument every 14
-// days via the caller's banner. Skippable at any point. Item 9 safety-ack
-// blocking is driven by `awaitingSafetyAck` (mirrors the parent's global
-// safety-card state) — this screen will not advance to GAD-7 until that
-// clears, and the SafetyResourcesCard overlay itself blocks all interaction
-// underneath in the meantime.
-export function ClinicalAssessmentScreen({ content, caStatus, awaitingSafetyAck, onSubmit, onDone, onSkip, footer, modal, initialDraft, onProgress }) {
+// days via the caller's banner. Skippable at any point.
+export function ClinicalAssessmentScreen({ content, caStatus, onSubmit, onDone, onSkip, footer, modal, initialDraft, onProgress }) {
   // initialDraft (if present) resumes an in-progress attempt saved before the tab
   // was backgrounded/reloaded — see the mt_session_state draft mechanism in App.jsx.
   // Only phase/qIndex/answers are resumable; a submission already in flight when the
   // tab died still has to be re-answered, which is an acceptable, rare edge case.
   const [phase, setPhase] = useState(() => initialDraft?.phase ?? computeInitialPhase(caStatus));
   const [qIndex, setQIndex] = useState(() => initialDraft?.qIndex ?? 0);
-  const [phq9Answers, setPhq9Answers] = useState(() => initialDraft?.phq9Answers ?? {});
+  const [phq8Answers, setPhq8Answers] = useState(() => initialDraft?.phq8Answers ?? {});
   const [gad7Answers, setGad7Answers] = useState(() => initialDraft?.gad7Answers ?? {});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  // true while waiting on safety ack before moving to GAD-7 — restored from the draft too,
-  // so a resume that lands during the brief post-submit/pre-ack gap still advances once
-  // the re-shown safety card (driven by the parent's independent safety-pending poll) is acknowledged.
-  const [pendingAdvance, setPendingAdvance] = useState(() => initialDraft?.pendingAdvance ?? false);
   const [lastResult, setLastResult] = useState(null); // { instrument, totalScore, severityBand } for the "done" screen
 
-  const isBaseline = !caStatus?.phq9?.hasTaken && !caStatus?.gad7?.hasTaken;
+  const isBaseline = !caStatus?.phq8?.hasTaken && !caStatus?.gad7?.hasTaken;
 
   // Report in-progress draft state up to the parent on every change so it can be
   // persisted (mt_session_state) if the tab backgrounds mid-assessment. Nothing to
   // resume once we're back on the intro screen or finished.
   useEffect(() => {
     if (!onProgress) return;
-    if (phase === "phq9" || phase === "gad7") {
-      onProgress({ phase, qIndex, phq9Answers, gad7Answers, pendingAdvance });
+    if (phase === "phq8" || phase === "gad7") {
+      onProgress({ phase, qIndex, phq8Answers, gad7Answers });
     } else {
       onProgress(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, qIndex, phq9Answers, gad7Answers, pendingAdvance]);
+  }, [phase, qIndex, phq8Answers, gad7Answers]);
 
-  // Once the safety card is acknowledged (awaitingSafetyAck flips true → false),
-  // continue on to GAD-7 if it's due, otherwise finish.
-  useEffect(() => {
-    if (pendingAdvance && !awaitingSafetyAck) {
-      setPendingAdvance(false);
-      advancePastPhq9();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [awaitingSafetyAck]);
-
-  function advancePastPhq9() {
+  function advancePastPhq8() {
     if (caStatus?.gad7?.shouldOffer) {
       setPhase("gad7");
       setQIndex(0);
@@ -193,11 +110,8 @@ export function ClinicalAssessmentScreen({ content, caStatus, awaitingSafetyAck,
     try {
       const res = await onSubmit(instrument, answers);
       setLastResult({ instrument, totalScore: res.totalScore, severityBand: res.severityBand });
-      if (instrument === "phq9" && res.requiresSafetyAck) {
-        // Safety card is now showing globally (parent set it) — hold here until acknowledged.
-        setPendingAdvance(true);
-      } else if (instrument === "phq9") {
-        advancePastPhq9();
+      if (instrument === "phq8") {
+        advancePastPhq8();
       } else {
         setPhase("done");
       }
@@ -209,9 +123,9 @@ export function ClinicalAssessmentScreen({ content, caStatus, awaitingSafetyAck,
   }
 
   function selectAnswer(instrument, qId, value) {
-    const items = instrument === "phq9" ? content.phq9Items : content.gad7Items;
-    const answers = instrument === "phq9" ? phq9Answers : gad7Answers;
-    const setAnswers = instrument === "phq9" ? setPhq9Answers : setGad7Answers;
+    const items = instrument === "phq8" ? content.phq8Items : content.gad7Items;
+    const answers = instrument === "phq8" ? phq8Answers : gad7Answers;
+    const setAnswers = instrument === "phq8" ? setPhq8Answers : setGad7Answers;
     const nextAnswers = { ...answers, [qId]: value };
     setAnswers(nextAnswers);
 
@@ -243,18 +157,18 @@ export function ClinicalAssessmentScreen({ content, caStatus, awaitingSafetyAck,
       <>
         <div style={{ fontSize: "1.3rem", fontWeight: 300, marginBottom: "0.75rem" }}>Track how you're doing</div>
         <div style={{ fontSize: "0.9rem", color: "#c8c5d8", lineHeight: 1.7, marginBottom: "1.5rem" }}>
-          This app uses two standard, validated wellness questionnaires (PHQ-9 and GAD-7) so you can track how
+          This app uses two standard, validated wellness questionnaires (PHQ-8 and GAD-7) so you can track how
           you're doing over time. Takes about 2 minutes. You can skip this.
         </div>
         <div style={S.row}>
           <button style={S.btn} onClick={onSkip}>Skip for now</button>
           <button
-            style={{ ...S.btnPrimary, opacity: content.phq9Items?.length ? 1 : 0.5 }}
-            disabled={!content.phq9Items?.length}
-            onClick={() => { setPhase("phq9"); setQIndex(0); }}
+            style={{ ...S.btnPrimary, opacity: content.phq8Items?.length ? 1 : 0.5 }}
+            disabled={!content.phq8Items?.length}
+            onClick={() => { setPhase("phq8"); setQIndex(0); }}
           >Start →</button>
         </div>
-        {!content.phq9Items?.length && (
+        {!content.phq8Items?.length && (
           <div style={{ fontSize: "0.75rem", color: "#8a879e", textAlign: "center", marginTop: "0.75rem" }}>
             Couldn't load the questionnaire right now — please try again shortly.
           </div>
@@ -266,10 +180,10 @@ export function ClinicalAssessmentScreen({ content, caStatus, awaitingSafetyAck,
     );
   }
 
-  if (phase === "phq9" || phase === "gad7") {
+  if (phase === "phq8" || phase === "gad7") {
     const instrument = phase;
-    const items = instrument === "phq9" ? content.phq9Items : content.gad7Items;
-    const answers = instrument === "phq9" ? phq9Answers : gad7Answers;
+    const items = instrument === "phq8" ? content.phq8Items : content.gad7Items;
+    const answers = instrument === "phq8" ? phq8Answers : gad7Answers;
     const item = items[qIndex];
 
     if (!item) {
@@ -432,7 +346,7 @@ export function ProgressScreen({ data, loading, onBack, onStartAssessment, foote
               <div style={{ fontSize: "0.7rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "#8a879e", marginBottom: "0.85rem" }}>
                 Wellness check-ins
               </div>
-              <InstrumentTrendCard instrument="phq9" entries={data.clinicalAssessmentTrend?.phq9} onStartAssessment={onStartAssessment} />
+              <InstrumentTrendCard instrument="phq8" entries={data.clinicalAssessmentTrend?.phq8} onStartAssessment={onStartAssessment} />
               <InstrumentTrendCard instrument="gad7" entries={data.clinicalAssessmentTrend?.gad7} onStartAssessment={onStartAssessment} />
 
               {data.selfAssessmentTrend && data.selfAssessmentTrend.length > 0 && (
