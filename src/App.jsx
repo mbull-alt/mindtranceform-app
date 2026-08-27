@@ -1722,8 +1722,13 @@ useEffect(() => {
     localStorage.setItem("mt_safety_accepted", "1");
     setSafetyAccepted(true);
     setSafetyChecked(false);
-    if (safetyReturn === "generate") generate();
-    else if (safetyReturn === "fastEntry") generateFastEntry(fastEntryText);
+    // Pass safetyJustAccepted=true rather than relying on the `safetyAccepted`
+    // state var above — setSafetyAccepted schedules a re-render, it doesn't
+    // update the value in this closure, so generate()/generateFastEntry()
+    // calling right after would otherwise still read the stale `false` and
+    // bounce straight back to the safety screen (the bug this fixes).
+    if (safetyReturn === "generate") generate(null, true);
+    else if (safetyReturn === "fastEntry") generateFastEntry(fastEntryText, true);
     else setView("home");
   }
 
@@ -1911,7 +1916,7 @@ useEffect(() => {
     }
   }
 
-  async function generate(bodyOverrides = null) {
+  async function generate(bodyOverrides = null, safetyJustAccepted = false) {
     // Admin always has unlimited access — skip all payment checks
     const adminUser = user?.email === import.meta.env.VITE_ADMIN_EMAIL;
     // Anonymous users never have a paid plan regardless of localStorage
@@ -1921,8 +1926,11 @@ useEffect(() => {
       setView("payment");
       return;
     }
-    // Safety disclaimer must be accepted before first generation
-    if (!safetyAccepted) {
+    // Safety disclaimer must be accepted before first generation.
+    // safetyJustAccepted lets acceptSafety()'s immediate resume-generation
+    // call bypass the `safetyAccepted` state var, which is still stale (not
+    // yet re-rendered) at that exact call site.
+    if (!safetyJustAccepted && !safetyAccepted) {
       setSafetyReturn("generate");
       setView("safety");
       return;
@@ -2043,7 +2051,7 @@ useEffect(() => {
     }
   }
 
-  function generateFastEntry(text) {
+  function generateFastEntry(text, safetyJustAccepted = false) {
     generate({
       name: form.name.trim() || undefined,
       free_text_intent: text,
@@ -2059,7 +2067,7 @@ useEffect(() => {
       personalization: "",
       fears: "", motivation: "", idealLife: "",
       deepQ1: "", deepQ2: "", deepQ3: "", deepQ4: "",
-    });
+    }, safetyJustAccepted);
   }
 
   function goNext() {
