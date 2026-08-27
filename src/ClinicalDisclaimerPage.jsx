@@ -37,7 +37,10 @@ export function ClinicalDisclaimerPage({ onBack }) {
       <p style={T.p}>Never listen while driving, operating machinery, caring for dependents, or in any situation requiring full alertness. Sessions are intended for use while safely seated or lying down with eyes closed.</p>
 
       <h2 style={T.h2}>User Assumption of Risk</h2>
-      <p style={T.p}>By using Mind Tranceform, you acknowledge that you have read and understood this disclaimer and that you use the service at your own risk. Mind Tranceform LLC is not liable for any decisions made based on session content.</p>
+      <p style={T.p}>By using Mind Tranceform, you acknowledge that you have read and understood this disclaimer and that you use the service at your own risk. Mallton Burkstan Health LLC, operating as Mind Tranceform, is not liable for any decisions made based on session content.</p>
+
+      <h2 style={T.h2}>About Wellness Check-ins</h2>
+      <p style={T.p}>Mind Tranceform may offer optional questionnaires (PHQ-8, GAD-7) to help you track how you feel over time. <strong>These are not a diagnosis.</strong> No clinician reviews your answers. A high score is not a medical finding — if your answers concern you, please speak to a qualified professional.</p>
 
       <h2 style={T.h2}>Children</h2>
       <p style={T.p}>Mind Tranceform is not intended for users under 18 years of age.</p>

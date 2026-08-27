@@ -322,7 +322,7 @@ function Dots() {
 const PRIVACY_TEXT = [
   { h: "PRIVACY POLICY" },
   { sub: "Effective Date: April 2026" },
-  { p: "Mind Tranceform is operated by Mind Tranceform LLC." },
+  { p: "Mind Tranceform is operated by Mallton Burkstan Health LLC, operating as Mind Tranceform." },
   { h2: "Information We Collect" },
   { p: "We collect your name, email address, and responses to personalization questions solely to generate your custom audio sessions. We also collect payment information processed securely through Stripe. We do not sell your personal data." },
   { h2: "How We Use Your Information" },
@@ -379,7 +379,7 @@ const DISCLAIMER_TEXT = [
   { h2: "Driving & Machinery" },
   { p: "Never listen while driving, operating machinery, caring for dependents, or in any situation requiring full alertness. The sessions are intended for use while safely seated or lying down with eyes closed." },
   { h2: "User Assumption of Risk" },
-  { p: "By using Mind Tranceform, you acknowledge that you have read and understood this disclaimer and that you use the service at your own risk. Mind Tranceform LLC is not liable for any decisions made based on session content." },
+  { p: "By using Mind Tranceform, you acknowledge that you have read and understood this disclaimer and that you use the service at your own risk. Mallton Burkstan Health LLC, operating as Mind Tranceform, is not liable for any decisions made based on session content." },
   { h2: "Children" },
   { p: "Mind Tranceform is not intended for users under 18 years of age." },
   { h2: "Questions?" },

@@ -21,7 +21,7 @@ export function PrivacyDataPage({ onBack }) {
       <button style={T.backBtn} onClick={onBack}>← Back</button>
 
       <h1 style={T.h1}>How Mind Tranceform uses your data</h1>
-      <p style={T.meta}>Last updated: June 12, 2026</p>
+      <p style={T.meta}>Last updated: August 27, 2026</p>
 
       <div style={T.hi}>
         Mind Tranceform generates personalized hypnosis sessions from what you share with us. This page explains exactly what we store, what we don't, and why.
@@ -68,6 +68,11 @@ export function PrivacyDataPage({ onBack }) {
               <td style={T.td}>Never stored by us — handled by Stripe</td>
               <td style={T.td}>Subscription processing</td>
             </tr>
+            <tr>
+              <td style={T.td}>Your PHQ-8 and GAD-7 wellness check-in answers, scores and severity bands (optional — you never have to take one)</td>
+              <td style={T.td}>Until you delete your account</td>
+              <td style={T.td}>So you can see your own history over time</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -78,6 +83,7 @@ export function PrivacyDataPage({ onBack }) {
         <li style={T.li}>The personal context you add in "Make it yours" (step 8 answers) — these are sent to the AI only to generate your session and are not saved to our database</li>
         <li style={T.li}>Device location</li>
         <li style={T.li}>Browsing history outside the app</li>
+        <li style={T.li}>Any answer to a question about self-harm. We use the <strong>PHQ-8</strong>, not the PHQ-9, and the PHQ-9's self-harm question is not asked. Any historical answers to it were permanently deleted in August 2026.</li>
       </ul>
 
       <h2 style={T.h2}>Your AI session</h2>
@@ -91,6 +97,14 @@ export function PrivacyDataPage({ onBack }) {
       <p style={T.p}>
         Per OpenAI's API usage policy, inputs submitted via the API are not used to train AI models.
         See <a style={T.a} href="https://openai.com/policies/privacy-policy" target="_blank" rel="noreferrer">OpenAI's Privacy Policy</a> for full details.
+      </p>
+
+      <h2 style={T.h2}>Your wellness check-ins</h2>
+      <p style={T.p}>
+        Check-ins are optional and offered every 14 days. Your answers are stored under your account, readable only by you. <strong>No clinician or staff member reviews them, and no alert is triggered by any answer.</strong> They are not sent to our AI provider and play no part in generating your sessions.
+      </p>
+      <p style={T.p}>
+        If you are struggling, crisis resources are always available at <a style={T.a} href="/crisis-resources">/crisis-resources</a> — no account, subscription or check-in needed.
       </p>
 
       <h2 style={T.h2}>Audio storage</h2>
@@ -127,13 +141,13 @@ export function PrivacyDataPage({ onBack }) {
             </tr>
             <tr>
               <td style={T.td}>Sentry</td>
-              <td style={T.td}>Error logs (no personal session content)</td>
+              <td style={T.td}>Error logs and technical context (browser/device info, stack traces). We filter out anything that looks like an email address before it reaches Sentry.</td>
               <td style={T.td}>App stability monitoring</td>
             </tr>
             <tr>
               <td style={T.td}>PostHog</td>
-              <td style={T.td}>Payment conversion events (e.g., account upgrades)</td>
-              <td style={T.td}>Tracking subscription growth — not used for session behavior</td>
+              <td style={T.td}>App-wide product analytics — which screens you use, signup/trial/upgrade events, and session (hypnosis session) start/step/completion events. Wellness assessment screens are explicitly excluded and never tracked.</td>
+              <td style={T.td}>Understanding how people use the Service and improving it</td>
             </tr>
           </tbody>
         </table>
