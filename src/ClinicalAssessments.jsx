@@ -258,7 +258,10 @@ export function ClinicalAssessmentScreen({ content, caStatus, onSubmit, onDone, 
       {lastResult && (
         <div style={{ ...S.infoBox, marginBottom: "1.5rem" }}>
           <div style={{ fontSize: "0.85rem", color: "#e8e6f0" }}>
-            {INSTRUMENT_LABEL[lastResult.instrument]}: <span style={{ color: "#a8d8c8", textTransform: "capitalize" }}>{lastResult.severityBand}</span>
+            {INSTRUMENT_LABEL[lastResult.instrument]} — your score this time: <span style={{ color: "#a8d8c8" }}>{lastResult.totalScore}</span>
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "#8a879e", marginTop: "0.5rem", lineHeight: 1.5 }}>
+            This is not a diagnosis. If your answers concern you, <a href="/crisis-resources" style={{ color: "#a8d8c8" }}>crisis resources are always available</a>.
           </div>
         </div>
       )}
@@ -287,12 +290,12 @@ function Sparkline({ points, max, color }) {
 
 function trendSentence(instrument, entries) {
   if (entries.length < 2) return null;
-  const first = entries[0].totalScore;
+  const prev = entries[entries.length - 2].totalScore;
   const last = entries[entries.length - 1].totalScore;
   const label = INSTRUMENT_LABEL[instrument];
-  if (last < first) return `Your ${label} score has trended down over your last ${entries.length} check-ins.`;
-  if (last > first) return `Your ${label} score has trended up over your last ${entries.length} check-ins.`;
-  return `Your ${label} score has stayed steady over your last ${entries.length} check-ins.`;
+  if (last < prev) return `Your score this time: ${last} — lower than your last check-in (${prev}).`;
+  if (last > prev) return `Your score this time: ${last} — higher than your last check-in (${prev}).`;
+  return `Your score this time: ${last} — same as your last ${label} check-in.`;
 }
 
 function InstrumentTrendCard({ instrument, entries, onStartAssessment }) {
@@ -320,7 +323,7 @@ function InstrumentTrendCard({ instrument, entries, onStartAssessment }) {
         <div style={{ color: "#e8e6f0", fontSize: "0.92rem" }}>
           {INSTRUMENT_LABEL[instrument]} <span style={{ color: "#8a879e", fontSize: "0.75rem" }}>· {INSTRUMENT_SUBLABEL[instrument]}</span>
         </div>
-        <div style={{ color: "#a8d8c8", fontSize: "0.8rem", textTransform: "capitalize" }}>{latest.severityBand}</div>
+        <div style={{ color: "#a8d8c8", fontSize: "0.8rem" }}>{latest.totalScore} / {MAX_SCORE[instrument]}</div>
       </div>
       <Sparkline points={points} max={MAX_SCORE[instrument]} color="#a8d8c8" />
       {sentence && <div style={{ fontSize: "0.8rem", color: "#8a879e", marginTop: "0.75rem", lineHeight: 1.6 }}>{sentence}</div>}
@@ -365,6 +368,11 @@ export function ProgressScreen({ data, loading, onBack, onStartAssessment, foote
               </div>
               <InstrumentTrendCard instrument="phq8" entries={data.clinicalAssessmentTrend?.phq8} onStartAssessment={onStartAssessment} />
               <InstrumentTrendCard instrument="gad7" entries={data.clinicalAssessmentTrend?.gad7} onStartAssessment={onStartAssessment} />
+              {(data.clinicalAssessmentTrend?.phq8?.length > 0 || data.clinicalAssessmentTrend?.gad7?.length > 0) && (
+                <div style={{ fontSize: "0.75rem", color: "#8a879e", marginBottom: "1.25rem", lineHeight: 1.5 }}>
+                  These scores are not a diagnosis. If your answers concern you, <a href="/crisis-resources" style={{ color: "#a8d8c8" }}>crisis resources are always available</a>.
+                </div>
+              )}
 
               {data.selfAssessmentTrend && data.selfAssessmentTrend.length > 0 && (
                 <div style={{ ...S.infoBox, marginTop: "0.25rem" }}>
