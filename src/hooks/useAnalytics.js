@@ -1,17 +1,5 @@
 import { posthog } from '../lib/posthog';
 
-// ── Identify user after login/signup ─────────────────────────────
-// Call this right after a user logs in or signs up
-export function identifyUser(user) {
-  posthog.identify(user.id, {
-    email: user.email,
-    name: user.name,
-    plan: user.plan,               // 'free', 'trial', or 'paid'
-    created_at: user.createdAt,
-    trial_ends: user.trialEnds,
-  });
-}
-
 // Call this when user logs out
 export function resetUser() {
   posthog.reset();

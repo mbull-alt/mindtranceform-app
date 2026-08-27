@@ -1746,10 +1746,8 @@ useEffect(() => {
     setSessionsLoading(true);
     try {
       const token = await getToken();
-      console.log("Loading sessions for:", user?.email);
       const res = await fetch(`${BACKEND_URL}/sessions`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
-      console.log("Sessions response:", data);
       if (!data.success) console.error("[sessions] Fetch error:", data.error);
       setSessions(data.sessions || []);
     } catch (e) {

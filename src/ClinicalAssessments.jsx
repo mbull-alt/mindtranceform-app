@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { S, StarField, Logo } from "./App.jsx";
+import { posthog } from "./lib/posthog";
 
 // ─── PHQ-8 / GAD-7 — validated clinical screening instruments ────────────────
 // Wired to mindtranceform-backend:
@@ -82,6 +83,18 @@ export function ClinicalAssessmentScreen({ content, caStatus, onSubmit, onDone, 
 
   const isBaseline = !caStatus?.phq8?.hasTaken && !caStatus?.gad7?.hasTaken;
 
+  // Belt-and-braces defense against PostHog autocapture picking up assessment
+  // question/answer text: `ph-no-capture` (below, on the card wrapper) excludes
+  // this screen's DOM from $el_text collection, and disabling autocapture
+  // entirely for the lifetime of this component means even a future refactor
+  // that drops the class can't silently reopen the leak. Restored on unmount —
+  // this screen is reached via view-state navigation, not a URL route, so
+  // mount/unmount is the closest equivalent to "route enter/exit" here.
+  useEffect(() => {
+    posthog.set_config({ autocapture: false });
+    return () => posthog.set_config({ autocapture: true });
+  }, []);
+
   // Report in-progress draft state up to the parent on every change so it can be
   // persisted (mt_session_state) if the tab backgrounds mid-assessment. Nothing to
   // resume once we're back on the intro screen or finished.
@@ -140,12 +153,16 @@ export function ClinicalAssessmentScreen({ content, caStatus, onSubmit, onDone, 
     if (qIndex > 0) setQIndex((i) => i - 1);
   }
 
+  // ph-no-capture on the card wrapper excludes this entire screen — every
+  // phase (intro/questions/done, including the severity-band result text) —
+  // from PostHog autocapture's $el_text collection, regardless of what markup
+  // gets added inside it later.
   const wrap = (children) => (
     <div style={S.root}>
       <StarField />
       <div style={S.wrap}>
         <Logo />
-        <div style={S.card}>{children}</div>
+        <div style={S.card} className="ph-no-capture">{children}</div>
         {footer}
       </div>
       {modal}
