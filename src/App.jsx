@@ -48,6 +48,7 @@ const BACKGROUNDS = [
   { value: "Delta Sleep", icon: "Zzz", label: "Delta Sleep",  sub: "Profound sleep induction · Use headphones" },
   { value: "Rain",        icon: "◦",   label: "Rain",         sub: "Gentle, grounding" },
   { value: "Ocean",       icon: "≈",   label: "Ocean",        sub: "Expansive, soothing" },
+  { value: "None",        icon: "◌",   label: "None — voice only", sub: "Just the guiding voice, no ambient sound" },
 ];
 
 function getLengthOptions(plan, isAdmin) {
@@ -100,6 +101,29 @@ const TECHNIQUE_TOOLTIPS = {
   "Somatic release": "Somatic release works directly with body sensations to discharge stored stress and trauma that talking alone can't reach. It's particularly effective for physical tension, chronic stress, and PTSD.",
 };
 
+// Per-program question + placeholder for the "goal" step — edit here to retune,
+// no code search needed. Design test for any future copy here: if the example
+// could be produced by restating the program name, it is wrong — it should be
+// a specific, situation-shaped moment, not a paraphrase of the program itself.
+const GOAL_PROMPT = {
+  "Sleep":                { question: "What's keeping you up?",                    placeholder: "e.g. I wake at 3am replaying a conversation with my brother" },
+  "Stress & Anxiety":     { question: "What's been sitting on your chest lately?",  placeholder: "e.g. A review on Thursday that I've already rehearsed forty times" },
+  "Abundance":            { question: "What are you reaching for right now?",      placeholder: "e.g. Asking for the raise instead of waiting to be offered one" },
+  "Confidence":           { question: "Where do you shrink?",                      placeholder: "e.g. I go quiet in meetings when my manager disagrees with me" },
+  "Focus & Productivity": { question: "What keeps pulling you away?",              placeholder: "e.g. I open the doc, then reorganize my desk for an hour" },
+  "Quit Smoking":         { question: "When do you reach for one?",                placeholder: "e.g. The first coffee, and the drive home after a bad shift" },
+  "Weight Loss Mindset":  { question: "What do you tell yourself in the mirror?",  placeholder: "e.g. That I'll start properly on Monday, again" },
+  "Relationship Healing": { question: "Who or what are you still carrying?",       placeholder: "e.g. My ex still narrates my head when I meet someone new" },
+  "Abundance & Wealth":   { question: "What's your oldest belief about money?",    placeholder: "e.g. That people like me don't get to keep it" },
+};
+// Fallback for an unmapped program (or the fast-entry path, which never renders
+// this step at all). Placeholder stays situation-shaped, never category-shaped,
+// per the same design test above.
+const DEFAULT_GOAL_PROMPT = {
+  question: "What do you want to let go of or achieve?",
+  placeholder: "e.g. I wake at 3am replaying a conversation with my brother",
+};
+
 // Recommended voice per program — edit here to retune, no code search needed
 const VOICE_RECOMMENDATION = {
   "Sleep":                "Female Whisper",
@@ -125,7 +149,11 @@ function buildSteps(plan, isAdmin) {
   const steps = [
     { id: "name",       question: "What is your name?",                        type: "input",   placeholder: "Your first name..." },
     { id: "program",    question: "Choose your program",                        type: "options", options: getProgramOptions(plan, isAdmin), lockedAction: isAdmin ? undefined : "payment" },
-    { id: "goal",       question: "What do you want to let go of or achieve?", type: "input",   placeholder: "e.g. Release anxiety and sleep deeply..." },
+    // question/placeholder here are just the unmapped-program fallback — the
+    // real, program-specific copy is computed at render time from GOAL_PROMPT
+    // (see where `current` is derived), since the program picked at the
+    // previous step isn't known until then.
+    { id: "goal",       question: DEFAULT_GOAL_PROMPT.question, type: "goal", placeholder: DEFAULT_GOAL_PROMPT.placeholder },
     { id: "voice",      question: "Choose your voice",                          type: "options", options: VOICES },
     { id: "pace",       question: "Speaking pace",                              type: "options", options: [
       { value: "slow",   icon: "◦", label: "Slow",   sub: "Deep and relaxed — more space between words" },
@@ -728,7 +756,7 @@ function BackgroundPlayer({ background, intensity }) {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!background || !window.AudioContext && !window.webkitAudioContext) return null;
+  if (!background || background === "None" || !window.AudioContext && !window.webkitAudioContext) return null;
 
   function startBg() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -1889,6 +1917,7 @@ useEffect(() => {
   function previewBackground(bgName) {
     if (bgPreviewPlaying === bgName) { stopBgPreview(); return; }
     stopBgPreview();
+    if (bgName === "None") return; // nothing to preview — silence, not a sound to demo
 
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -2072,7 +2101,7 @@ useEffect(() => {
 
   function goNext() {
     const s = steps[step];
-    if (s.type === "input") {
+    if (s.type === "input" || s.type === "goal") {
       if (!form[s.id].trim()) { setError("Please fill this in to continue."); return; }
     } else if (s.type === "personalization") {
       // All fields optional — always allow proceeding
@@ -4317,6 +4346,14 @@ useEffect(() => {
 
   // ── QUIZ ──
   const current = steps[step];
+  // The "goal" step's question/placeholder depend on the program picked one
+  // step earlier — buildSteps() can't know that in advance, so compute the
+  // real copy here at render time instead of baking it into the static step
+  // definition. form.program is always set by the time this step is reached
+  // (program is step 2, goal is step 3), so the fallback only covers a
+  // program value that isn't in GOAL_PROMPT (e.g. a program added later
+  // without updating the map).
+  const goalPrompt = current.type === "goal" ? (GOAL_PROMPT[form.program] || DEFAULT_GOAL_PROMPT) : null;
   const pct = (step / steps.length) * 100;
   return (
     <div style={S.root}>
@@ -4326,7 +4363,7 @@ useEffect(() => {
         <div style={S.card}>
           <div style={S.progressBar}><div style={{ ...S.progressFill, width: `${pct}%` }} /></div>
           <div style={S.stepLabel}>Step {current.label}</div>
-          <div style={S.stepQ}>{current.question}</div>
+          <div style={S.stepQ}>{goalPrompt ? goalPrompt.question : current.question}</div>
           {current.subtitle && (
             <div style={{ fontSize: "0.82rem", color: "#8a879e", lineHeight: 1.65, marginBottom: "1.25rem", marginTop: "-0.5rem" }}>
               {current.subtitle}
@@ -4340,6 +4377,14 @@ useEffect(() => {
               value={form[current.id]}
               onChange={(e) => { updateForm(current.id, e.target.value); setError(""); }}
               onKeyDown={(e) => { if (e.key === "Enter") goNext(); }}
+            />
+          ) : current.type === "goal" ? (
+            <textarea
+              style={{ ...S.input, minHeight: 76, resize: "vertical", lineHeight: 1.55, overflow: "auto" }}
+              rows={3}
+              placeholder={goalPrompt.placeholder}
+              value={form[current.id]}
+              onChange={(e) => { updateForm(current.id, e.target.value); setError(""); }}
             />
           ) : current.type === "personalization" ? (
             <>
