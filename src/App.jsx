@@ -142,7 +142,7 @@ const EMPTY_FORM = {
   length: "5", style: "", personalization: "deep",
   fears: "", motivation: "", idealLife: "",
   deepQ1: "", deepQ2: "", deepQ3: "", deepQ4: "",
-  affirmationStyle: "You are", backgroundIntensity: "", pace: "slow",
+  affirmationStyle: "You are", backgroundIntensity: "", pace: "slow", delivery: "Flowing",
 };
 
 function buildSteps(plan, isAdmin) {
@@ -159,6 +159,10 @@ function buildSteps(plan, isAdmin) {
       { value: "slow",   icon: "◦", label: "Slow",   sub: "Deep and relaxed — more space between words" },
       { value: "medium", icon: "◎", label: "Medium", sub: "Calm and clear" },
       { value: "fast",   icon: "●", label: "Fast",   sub: "Focused and present" },
+    ]},
+    { id: "delivery",   question: "Voice delivery",                             type: "options", options: [
+      { value: "Flowing", icon: "∿", label: "Flowing", sub: "Natural and expressive" },
+      { value: "Even",    icon: "▬", label: "Even",    sub: "Steady and consistent" },
     ]},
     { id: "background", question: "Choose your background sound",               type: "options", options: BACKGROUNDS },
     { id: "length",     question: "How long would you like your session?",      type: "options", options: getLengthOptions(plan, isAdmin), lockedAction: isAdmin ? undefined : "payment" },
@@ -1981,6 +1985,7 @@ useEffect(() => {
         deepQ3: form.deepQ3, deepQ4: form.deepQ4,
         affirmationStyle: form.affirmationStyle, backgroundIntensity: form.backgroundIntensity,
         pace: form.pace || "slow",
+        delivery: form.delivery || "Flowing",
         guestId: user?.is_anonymous ? localStorage.getItem("mt_guest_id") : undefined,
         ...(bodyOverrides || {}),
       });
@@ -2091,6 +2096,7 @@ useEffect(() => {
       length: "10",
       style: "Gentle Meditation",
       pace: "slow",
+      delivery: "Flowing",
       affirmationStyle: "You are",
       backgroundIntensity: "Subtle",
       personalization: "",
