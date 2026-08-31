@@ -6,6 +6,7 @@ import { CookiesPage } from "./CookiesPage.jsx";
 import { PrivacyDataPage } from "./PrivacyDataPage.jsx";
 import { ClinicalDisclaimerPage } from "./ClinicalDisclaimerPage.jsx";
 import { CrisisResourcesPage } from "./CrisisResourcesPage.jsx";
+import { SupportPage } from "./SupportPage.jsx";
 import { ClinicalAssessmentScreen, ProgressScreen } from "./ClinicalAssessments.jsx";
 
 const BACKEND_URL = "https://mindtranceform-backend.onrender.com";
@@ -430,6 +431,7 @@ const LEGAL_VIEWS_BY_PATH = {
   "/privacy-data": "privacyData",
   "/clinical-disclaimer": "clinicalDisclaimer",
   "/crisis-resources": "crisisResources",
+  "/support": "support",
 };
 
 // In-app browser detection (TikTok/Instagram/Facebook/Line webviews). These wrap pages in
@@ -516,6 +518,8 @@ function Footer({ onOpenModal, onHowToUse, onNav }) {
   return (
     <div style={{ textAlign: "center", padding: "1.75rem 0 0.5rem" }}>
       <a href="mailto:support@mindtranceformapp.com" style={emailStyle}>support@mindtranceformapp.com</a>
+      <span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span>
+      <button style={linkStyle} onClick={() => nav("support")}>Support</button>
       <span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span>
       <button style={linkStyle} onClick={() => nav("terms")}>Terms</button>
       <span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span>
@@ -2358,6 +2362,7 @@ useEffect(() => {
   if (view === "privacyData") return <PrivacyDataPage onBack={() => window.history.length > 1 ? window.history.back() : setView("home")} />;
   if (view === "clinicalDisclaimer") return <ClinicalDisclaimerPage onBack={() => window.history.length > 1 ? window.history.back() : setView("landing")} />;
   if (view === "crisisResources")    return <CrisisResourcesPage    onBack={() => window.history.length > 1 ? window.history.back() : setView("landing")} />;
+  if (view === "support")            return <SupportPage            onBack={() => window.history.length > 1 ? window.history.back() : setView("landing")} />;
 
   // ── LANDING ──
   if (view === "landing") {
