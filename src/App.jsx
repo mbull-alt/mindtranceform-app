@@ -15,6 +15,26 @@ const supabase = createClient(
   "sb_publishable_1DNZut5Au5CFFsgwgZT_YA_bB4o2Ohn"
 );
 
+// Single source of truth for "is this the iOS App Store build". The iOS wrapper
+// (mindtranceform-ios, WebView.swift's setCustomCookie) sets a cookie named
+// app-platform = "iOS App Store" on app.mindtranceformapp.com before the page
+// loads; the web build and the Android TWA never set it. Used to hide every
+// purchase surface (tier list, upgrade CTAs, locked-option badges, checkout)
+// on iOS per Guideline 3.1.1 — entitlement itself is untouched, still comes
+// from the server (see fetchAndSetPlan/`plan`), so an existing subscriber who
+// signs in on iOS keeps their tier; only the ability to buy one is hidden.
+export function isIOSAppStoreBuild() {
+  if (typeof document === "undefined") return false;
+  const row = document.cookie.split("; ").find((r) => r.startsWith("app-platform="));
+  if (!row) return false;
+  const value = row.slice("app-platform=".length);
+  try {
+    return decodeURIComponent(value) === "iOS App Store";
+  } catch {
+    return value === "iOS App Store";
+  }
+}
+
 // ─── DATA ────────────────────────────────────────────────────────────────────
 function getProgramOptions(plan, isAdmin) {
   const isPaid = isAdmin || plan === "premium" || plan === "pro";
@@ -146,10 +166,18 @@ const EMPTY_FORM = {
   affirmationStyle: "You are", backgroundIntensity: "", pace: "slow", delivery: "Flowing",
 };
 
-function buildSteps(plan, isAdmin) {
+// On iOS App Store builds, locked (paid-tier) options are dropped from the list
+// entirely rather than shown with a "🔒 Premium/Pro" badge — a badge still names
+// a paid tier and implies a purchase route, neither of which iOS should surface.
+// A no-op for an already-entitled user, since none of their options are locked.
+function stripLockedOnIOS(options, iosAppStore) {
+  return iosAppStore ? options.filter((o) => !o.locked) : options;
+}
+
+function buildSteps(plan, isAdmin, iosAppStore) {
   const steps = [
     { id: "name",       question: "What is your name?",                        type: "input",   placeholder: "Your first name..." },
-    { id: "program",    question: "Choose your program",                        type: "options", options: getProgramOptions(plan, isAdmin), lockedAction: isAdmin ? undefined : "payment" },
+    { id: "program",    question: "Choose your program",                        type: "options", options: stripLockedOnIOS(getProgramOptions(plan, isAdmin), iosAppStore), lockedAction: (isAdmin || iosAppStore) ? undefined : "payment" },
     // question/placeholder here are just the unmapped-program fallback — the
     // real, program-specific copy is computed at render time from GOAL_PROMPT
     // (see where `current` is derived), since the program picked at the
@@ -166,8 +194,8 @@ function buildSteps(plan, isAdmin) {
       { value: "Even",    icon: "▬", label: "Even",    sub: "Steady and consistent" },
     ]},
     { id: "background", question: "Choose your background sound",               type: "options", options: BACKGROUNDS },
-    { id: "length",     question: "How long would you like your session?",      type: "options", options: getLengthOptions(plan, isAdmin), lockedAction: isAdmin ? undefined : "payment" },
-    { id: "style",      question: "Choose your session style",                  type: "options", options: getStyleOptions(plan, isAdmin) },
+    { id: "length",     question: "How long would you like your session?",      type: "options", options: stripLockedOnIOS(getLengthOptions(plan, isAdmin), iosAppStore), lockedAction: (isAdmin || iosAppStore) ? undefined : "payment" },
+    { id: "style",      question: "Choose your session style",                  type: "options", options: stripLockedOnIOS(getStyleOptions(plan, isAdmin), iosAppStore) },
     { id: "personalization", question: "Make it yours", subtitle: "Your session is being written for you — not pulled from a library. Anything you share shapes the script.", type: "personalization" },
     { id: "affirmationStyle", question: "How should affirmations be voiced?", type: "options", options: [
       { value: "You are", icon: "◎", label: "You are...", sub: "Second person — like a trusted guide" },
@@ -1086,6 +1114,11 @@ export default function MindTranceformApp() {
   const [plan, setPlan]               = useState(() => localStorage.getItem("mt_plan"));
   const [sessionsUsed, setSessionsUsed] = useState(() => parseInt(localStorage.getItem("mt_sessions_used") || "0"));
 
+  // Guideline 3.1.1: hides every purchase surface on the iOS wrapper. Entitlement
+  // itself (`plan`, above) is untouched — only computed once since the cookie
+  // doesn't change mid-session.
+  const iosAppStore = isIOSAppStoreBuild();
+
   // Pricing page monthly/annual toggle (view="payment") — not persisted, resets per visit.
   const [billingInterval, setBillingInterval] = useState("monthly");
 
@@ -1240,7 +1273,7 @@ export default function MindTranceformApp() {
   const isAdmin = user?.email === import.meta.env.VITE_ADMIN_EMAIL;
 
   // Dynamic steps based on plan (admin sees everything unlocked)
-  const steps = buildSteps(plan, isAdmin);
+  const steps = buildSteps(plan, isAdmin, iosAppStore);
 
   // Capture PWA install prompt
   useEffect(() => {
@@ -1769,6 +1802,7 @@ useEffect(() => {
   }
 
   async function startCheckout(planId, billing = "monthly") {
+    if (iosAppStore) return; // Guideline 3.1.1 — no purchase route on iOS
     try {
       const token = await getToken();
       const res = await fetch(`${BACKEND_URL}/create-checkout`, {
@@ -2958,9 +2992,11 @@ useEffect(() => {
             </div>
             {result.audioUrl && (
               !plan ? (
+                iosAppStore ? null : (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.4rem", marginTop: "0.75rem", fontSize: "0.82rem", color: "#8a879e" }}>
                   <span>🔒</span><span>Upgrade to Premium to download your sessions</span>
                 </div>
+                )
               ) : (
                 <div style={{ ...S.row, marginTop: "0.5rem" }}>
                   <button style={S.btn} onClick={() => {
@@ -3080,6 +3116,12 @@ useEffect(() => {
   }
 
   // ── PAYMENT / UPGRADE ──
+  // Guideline 3.1.1: on iOS this view must never show the tier list or a route to
+  // Stripe checkout, however it was reached (usage-limit hit, a locked option tap,
+  // the account "Upgrade" button, etc. — all of those are also gated at their own
+  // call sites below, but this is the single choke point regardless of how one
+  // slips through). No "upgrade"/tier language either — just the plain fact that
+  // today's free session is used.
   if (view === "payment") return (
     <div style={S.root}>
       <StarField />
@@ -3089,52 +3131,60 @@ useEffect(() => {
           <div style={{ fontSize: "1.4rem", fontWeight: 300, marginBottom: "0.5rem" }}>
             You've used your free session
           </div>
-          <div style={{ fontSize: "0.88rem", color: "#8a879e", lineHeight: 1.7, marginBottom: "0.5rem" }}>
-            Upgrade to generate unlimited personalized sessions.
-          </div>
-          <div style={S.freeTag}>✦ Your first session is free. No card needed.</div>
-          <div style={{ height: "1.5rem" }} />
-          <div style={{ ...S.row, marginTop: 0, marginBottom: "1.5rem" }} role="radiogroup" aria-label="Billing interval">
-            <button type="button" role="radio" aria-checked={billingInterval === "monthly"}
-              style={billingInterval === "monthly" ? S.btnPrimary : S.btn}
-              onClick={() => setBillingInterval("monthly")}
-            >Monthly</button>
-            <button type="button" role="radio" aria-checked={billingInterval === "annual"}
-              style={billingInterval === "annual" ? S.btnPrimary : S.btn}
-              onClick={() => setBillingInterval("annual")}
-            >Annual · limited time</button>
-          </div>
-          {PAID_PLANS.map((p) => {
-            const useAnnual = billingInterval === "annual" && !!p.annual;
-            const priceInfo = useAnnual ? p.annual : p.monthly;
-            const monthlyEquivalent = useAnnual ? priceInfo.price / 12 : null;
-            const savingsPct = useAnnual
-              ? Math.round((1 - priceInfo.price / (p.monthly.price * 12)) * 100)
-              : null;
-            return (
-              <div key={p.id} style={{ ...S.sessionItem, padding: "1.1rem 1.25rem", marginBottom: "0.75rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "0.3rem" }}>
-                  <div style={{ fontSize: "1rem", color: "#e8e6f0" }}>{p.label}</div>
-                  <div style={{ fontSize: "1.05rem", color: p.accent }}>
-                    ${priceInfo.price.toFixed(2)}<span style={{ fontSize: "0.72rem", color: "#8a879e" }}>{priceInfo.period}</span>
-                  </div>
-                </div>
-                {useAnnual && (
-                  <div style={{ fontSize: "0.74rem", color: "#8a879e", marginBottom: "0.3rem" }}>
-                    ${monthlyEquivalent.toFixed(2)}/mo billed annually
-                    {savingsPct > 0 && <span style={{ color: "#a8d8c8", marginLeft: "0.5rem" }}>Save {savingsPct}%</span>}
-                  </div>
-                )}
-                <div style={{ fontSize: "0.78rem", color: "#8a879e", marginBottom: "0.85rem" }}>{p.sub}</div>
-                <button
-                  style={{ ...S.btnPrimary, width: "100%", borderColor: p.accent, color: p.accent }}
-                  onClick={() => startCheckout(p.id, useAnnual ? "annual" : "monthly")}
-                >
-                  Choose {p.label} →
-                </button>
+          {iosAppStore ? (
+            <div style={{ fontSize: "0.88rem", color: "#8a879e", lineHeight: 1.7 }}>
+              Check back again soon for another free session.
+            </div>
+          ) : (
+            <>
+              <div style={{ fontSize: "0.88rem", color: "#8a879e", lineHeight: 1.7, marginBottom: "0.5rem" }}>
+                Upgrade to generate unlimited personalized sessions.
               </div>
-            );
-          })}
+              <div style={S.freeTag}>✦ Your first session is free. No card needed.</div>
+              <div style={{ height: "1.5rem" }} />
+              <div style={{ ...S.row, marginTop: 0, marginBottom: "1.5rem" }} role="radiogroup" aria-label="Billing interval">
+                <button type="button" role="radio" aria-checked={billingInterval === "monthly"}
+                  style={billingInterval === "monthly" ? S.btnPrimary : S.btn}
+                  onClick={() => setBillingInterval("monthly")}
+                >Monthly</button>
+                <button type="button" role="radio" aria-checked={billingInterval === "annual"}
+                  style={billingInterval === "annual" ? S.btnPrimary : S.btn}
+                  onClick={() => setBillingInterval("annual")}
+                >Annual · limited time</button>
+              </div>
+              {PAID_PLANS.map((p) => {
+                const useAnnual = billingInterval === "annual" && !!p.annual;
+                const priceInfo = useAnnual ? p.annual : p.monthly;
+                const monthlyEquivalent = useAnnual ? priceInfo.price / 12 : null;
+                const savingsPct = useAnnual
+                  ? Math.round((1 - priceInfo.price / (p.monthly.price * 12)) * 100)
+                  : null;
+                return (
+                  <div key={p.id} style={{ ...S.sessionItem, padding: "1.1rem 1.25rem", marginBottom: "0.75rem" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "0.3rem" }}>
+                      <div style={{ fontSize: "1rem", color: "#e8e6f0" }}>{p.label}</div>
+                      <div style={{ fontSize: "1.05rem", color: p.accent }}>
+                        ${priceInfo.price.toFixed(2)}<span style={{ fontSize: "0.72rem", color: "#8a879e" }}>{priceInfo.period}</span>
+                      </div>
+                    </div>
+                    {useAnnual && (
+                      <div style={{ fontSize: "0.74rem", color: "#8a879e", marginBottom: "0.3rem" }}>
+                        ${monthlyEquivalent.toFixed(2)}/mo billed annually
+                        {savingsPct > 0 && <span style={{ color: "#a8d8c8", marginLeft: "0.5rem" }}>Save {savingsPct}%</span>}
+                      </div>
+                    )}
+                    <div style={{ fontSize: "0.78rem", color: "#8a879e", marginBottom: "0.85rem" }}>{p.sub}</div>
+                    <button
+                      style={{ ...S.btnPrimary, width: "100%", borderColor: p.accent, color: p.accent }}
+                      onClick={() => startCheckout(p.id, useAnnual ? "annual" : "monthly")}
+                    >
+                      Choose {p.label} →
+                    </button>
+                  </div>
+                );
+              })}
+            </>
+          )}
         </div>
         <button style={S.resetBtn} onClick={() => setView("home")}>← Back to home</button>
         {footer}
@@ -3367,9 +3417,11 @@ useEffect(() => {
           <div style={S.scriptBox}>{renderScript(selectedSession.script)}</div>
           {!selectedSession.audioError && (
             !plan ? (
+              iosAppStore ? null : (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.4rem", marginBottom: "0.5rem", fontSize: "0.82rem", color: "#8a879e" }}>
                 <span>🔒</span><span>Upgrade to Premium to download your sessions</span>
               </div>
+              )
             ) : (
               <div style={{ ...S.row, marginBottom: "0.5rem" }}>
                 <button style={S.btn} onClick={async () => {
@@ -3430,6 +3482,7 @@ useEffect(() => {
         setWlError("Please fill in all fields and choose a plan."); return;
       }
       if (wlSelectedPlan === "corporate") { setView("corporate"); return; }
+      if (iosAppStore) return; // Guideline 3.1.1 — no purchase route on iOS
       setWlBusy(true); setWlError("");
       try {
         const res = await fetch(`${BACKEND_URL}/whitelabel/register`, {
@@ -3675,7 +3728,7 @@ useEffect(() => {
             <div style={{ height: "0.5px", background: "rgba(255,255,255,0.08)", margin: "1.25rem 0" }} />
 
             {/* Upgrade button */}
-            {(!plan || plan === "single") && (
+            {!iosAppStore && (!plan || plan === "single") && (
               <button
                 style={{ ...S.btnPrimary, width: "100%", marginBottom: "0.75rem" }}
                 onClick={() => setView("payment")}
@@ -3981,12 +4034,18 @@ useEffect(() => {
             <div style={S.freeTag}>✦ Your first session is free. No card needed.</div>
           )}
           {!plan && sessionsUsed >= 1 && (
-            <div style={{ ...S.freeTag, color: "#8a879e", marginTop: "1rem" }}>
-              Free session used —{" "}
-              <button type="button" style={{ ...S.linkButton }} onClick={() => setView("payment")}>
-                upgrade to continue
-              </button>
-            </div>
+            iosAppStore ? (
+              <div style={{ ...S.freeTag, color: "#8a879e", marginTop: "1rem" }}>
+                Free session used
+              </div>
+            ) : (
+              <div style={{ ...S.freeTag, color: "#8a879e", marginTop: "1rem" }}>
+                Free session used —{" "}
+                <button type="button" style={{ ...S.linkButton }} onClick={() => setView("payment")}>
+                  upgrade to continue
+                </button>
+              </div>
+            )
           )}
           {plan && (
             <div style={{ ...S.freeTag, color: "#8a879e", marginTop: "1rem", textTransform: "capitalize" }}>
