@@ -1111,7 +1111,20 @@ export default function MindTranceformApp() {
   const [pendingResume, setPendingResume] = useState(null);
 
   // Plan & usage (localStorage)
+  // `plan` holds the EFFECTIVE tier (paid or comped — whichever is higher) and
+  // drives every feature gate (isPaid/rank/isFree, Share/Upgrade buttons, etc.).
+  // `billingPlan` holds the raw paid tier only (what Stripe actually charges
+  // them for, straight from data.plan) — used exclusively for billing UI
+  // (Account screen price display, Cancel Subscription), since a comped user
+  // has no real subscription to show a price for or cancel.
   const [plan, setPlan]               = useState(() => localStorage.getItem("mt_plan"));
+  const [billingPlan, setBillingPlan] = useState(() => localStorage.getItem("mt_billing_plan"));
+  // Complimentary-access display info for the Account screen — { tier, expires_at,
+  // granted_at } from /auth/verify's creator_access, and whether it's the reason
+  // `plan` is elevated right now (is_entitled_to_pro && !is_subscriber). Both come
+  // from the server, not derived locally, so expiry/revocation logic lives in one place.
+  const [creatorAccess, setCreatorAccess] = useState(null);
+  const [isComped, setIsComped]           = useState(false);
   const [sessionsUsed, setSessionsUsed] = useState(() => parseInt(localStorage.getItem("mt_sessions_used") || "0"));
 
   // Guideline 3.1.1: hides every purchase surface on the iOS wrapper. Entitlement
@@ -1477,6 +1490,11 @@ useEffect(() => {
       if (newPlan) {
         localStorage.setItem("mt_plan", newPlan);
         setPlan(newPlan);
+        // Optimistic — this is a real Stripe purchase, so it's also the billing
+        // plan. fetchAndSetPlan() runs right after and overwrites both with the
+        // server-verified values.
+        localStorage.setItem("mt_billing_plan", newPlan);
+        setBillingPlan(newPlan);
         const planLabel = { single: "Single Session", premium: "Premium", pro: "Pro" }[newPlan] || newPlan;
         setWelcomeMsg(`Welcome to Mind Tranceform ${planLabel}. Your personalized sessions are ready.`);
       }
@@ -1575,8 +1593,12 @@ useEffect(() => {
         }
       } else if (event === "SIGNED_OUT") {
         localStorage.removeItem("mt_plan");
+        localStorage.removeItem("mt_billing_plan");
         localStorage.removeItem("mt_sessions_used");
         setPlan(null);
+        setBillingPlan(null);
+        setCreatorAccess(null);
+        setIsComped(false);
         setSessionsUsed(0);
         setPendingResume(null);
         setView("landing");
@@ -1596,7 +1618,11 @@ useEffect(() => {
         } else if (event === "SIGNED_IN" && !u.email) {
           // Anonymous sign-in — clear any stale paid plan from a previous session
           localStorage.removeItem("mt_plan");
+          localStorage.removeItem("mt_billing_plan");
           setPlan(null);
+          setBillingPlan(null);
+          setCreatorAccess(null);
+          setIsComped(false);
           // Assign persistent guest_id for server-side session count enforcement
           if (!localStorage.getItem("mt_guest_id")) {
             localStorage.setItem("mt_guest_id", crypto.randomUUID());
@@ -1627,12 +1653,17 @@ useEffect(() => {
   }
 
   // Fetch the user's plan from the backend and sync to state + localStorage.
-  // Admin email always gets "pro" without a backend call.
+  // Admin email always gets "pro" without a backend call — admin isn't a real
+  // subscriber or a creator grant, so billingPlan/creatorAccess stay empty.
   async function fetchAndSetPlan(token, userEmail) {
     const adminEmail = import.meta.env.VITE_ADMIN_EMAIL;
     if (userEmail === adminEmail) {
       localStorage.setItem("mt_plan", "pro");
       setPlan("pro");
+      localStorage.removeItem("mt_billing_plan");
+      setBillingPlan(null);
+      setCreatorAccess(null);
+      setIsComped(false);
       return;
     }
     try {
@@ -1641,14 +1672,35 @@ useEffect(() => {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      if (data.success && data.plan) {
-        localStorage.setItem("mt_plan", data.plan);
-        setPlan(data.plan);
-      } else if (data.success) {
-        // Backend says no plan — clear any stale value from a previous session
+      if (!data.success) return;
+
+      // Gating state: the effective (paid-or-comped, whichever is higher)
+      // tier — every feature gate reads this. A previous version of this only
+      // wrote plan/mt_plan when data.plan was truthy, which silently dropped
+      // the comp-only case (data.plan is null for a comped, non-paying user);
+      // always write here, including clearing to null.
+      const gatingPlan = data.effective_plan ?? data.plan ?? null;
+      if (gatingPlan) {
+        localStorage.setItem("mt_plan", gatingPlan);
+        setPlan(gatingPlan);
+      } else {
         localStorage.removeItem("mt_plan");
         setPlan(null);
       }
+
+      // Billing state: the raw paid tier only — what Stripe actually charges
+      // them for. Used exclusively for billing UI (Account screen price,
+      // Cancel Subscription), never for feature gating.
+      if (data.plan) {
+        localStorage.setItem("mt_billing_plan", data.plan);
+        setBillingPlan(data.plan);
+      } else {
+        localStorage.removeItem("mt_billing_plan");
+        setBillingPlan(null);
+      }
+
+      setCreatorAccess(data.creator_access || null);
+      setIsComped(!!data.is_entitled_to_pro && !data.is_subscriber);
     } catch {}
   }
 
@@ -1768,7 +1820,7 @@ useEffect(() => {
       return;
     }
     await supabase.auth.signOut();
-    ["mt_plan","mt_sessions_used","mt_safety_accepted","mt_terms_accepted_at","mt_age_confirmed_at","mt_session_state","mt_referral_code"].forEach(k => localStorage.removeItem(k));
+    ["mt_plan","mt_billing_plan","mt_sessions_used","mt_safety_accepted","mt_terms_accepted_at","mt_age_confirmed_at","mt_session_state","mt_referral_code"].forEach(k => localStorage.removeItem(k));
     setView("landing");
   }
 
@@ -1777,8 +1829,12 @@ useEffect(() => {
     localStorage.removeItem("mt_user_id");
     localStorage.removeItem("mt_user_email");
     localStorage.removeItem("mt_plan");
+    localStorage.removeItem("mt_billing_plan");
     localStorage.removeItem("mt_sessions_used");
     setPlan(null);
+    setBillingPlan(null);
+    setCreatorAccess(null);
+    setIsComped(false);
     setSessionsUsed(0);
     setStep(0);
     setForm(EMPTY_FORM);
@@ -3674,13 +3730,24 @@ useEffect(() => {
       premium: { label: "Premium",         price: "$19.99/mo",    period: "monthly",  accent: "#a8d8c8" },
       pro:     { label: "Pro",             price: "$29.99/mo",    period: "monthly",  accent: "#c9a8d8" },
     };
-    const current = plan ? planMeta[plan] : null;
+    // Billing UI reads billingPlan (what they actually pay for), not plan
+    // (the effective, possibly-comped tier) — a comped user has no real
+    // subscription, so showing them a price or a Cancel Subscription button
+    // for a tier they're not being charged for would be actively wrong, not
+    // just an omission.
+    const current = billingPlan ? planMeta[billingPlan] : null;
     const isCancelling = subStatus?.status === "cancelling";
     const isPastDue    = subStatus?.status === "past_due";
     const nextDate = subStatus?.nextBillingDate
       ? new Date(subStatus.nextBillingDate).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
       : null;
-    const canCancel = (plan === "premium" || plan === "pro") && !isCancelling;
+    const canCancel = (billingPlan === "premium" || billingPlan === "pro") && !isCancelling;
+    const compExpiresLabel = creatorAccess?.expires_at
+      ? new Date(creatorAccess.expires_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
+      : null;
+    const compTierLabel = creatorAccess?.tier
+      ? creatorAccess.tier.charAt(0).toUpperCase() + creatorAccess.tier.slice(1)
+      : "Pro";
 
     return (
       <div style={S.root}>
@@ -3703,6 +3770,12 @@ useEffect(() => {
               </div>
             ) : (
               <div style={{ fontSize: "0.92rem", color: "#8a879e", marginBottom: "0.3rem" }}>Free</div>
+            )}
+
+            {isComped && creatorAccess && (
+              <div style={{ fontSize: "0.85rem", color: "#a8d8c8", marginBottom: "0.5rem" }}>
+                Complimentary {compTierLabel} access{compExpiresLabel ? ` · through ${compExpiresLabel}` : ""}
+              </div>
             )}
 
             {isCancelling && (
