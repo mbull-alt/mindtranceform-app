@@ -560,6 +560,8 @@ function Footer({ onOpenModal, onHowToUse, onNav }) {
       <button style={linkStyle} onClick={() => onOpenModal("disclaimer")}>Clinical Disclaimer</button>
       <span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span>
       <button style={linkStyle} onClick={() => nav("crisisResources")}>Support &amp; Crisis Resources</button>
+      <span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span>
+      <a href="/capability-statement-government.pdf" target="_blank" rel="noopener noreferrer" style={emailStyle}>Capability Statement</a>
       {onHowToUse && <><span style={{ color: "#8a879e", opacity: 0.4, fontSize: "0.68rem" }}>·</span><button style={linkStyle} onClick={onHowToUse}>How to use</button></>}
     </div>
   );
