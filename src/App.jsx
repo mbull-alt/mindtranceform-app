@@ -187,27 +187,31 @@ function buildSteps(plan, isAdmin, iosAppStore) {
     // previous step isn't known until then.
     { id: "goal",       question: DEFAULT_GOAL_PROMPT.question, type: "goal", placeholder: DEFAULT_GOAL_PROMPT.placeholder },
     { id: "voice",      question: "Choose your voice",                          type: "options", options: VOICES },
-    { id: "pace",       question: "Speaking pace",                              type: "options", options: [
-      { value: "slow",   icon: "◦", label: "Slow",   sub: "Deep and relaxed — more space between words" },
-      { value: "medium", icon: "◎", label: "Medium", sub: "Calm and clear" },
-      { value: "fast",   icon: "●", label: "Fast",   sub: "Focused and present" },
-    ]},
-    { id: "delivery",   question: "Voice delivery",                             type: "options", options: [
-      { value: "Flowing", icon: "∿", label: "Flowing", sub: "Natural and expressive" },
-      { value: "Even",    icon: "▬", label: "Even",    sub: "Steady and consistent" },
+    { id: "voiceSound", question: "How should the voice sound?", type: "optionGroups", groups: [
+      { id: "pace",     label: "Speaking pace",  options: [
+        { value: "slow",   icon: "◦", label: "Slow",   sub: "Deep and relaxed — more space between words" },
+        { value: "medium", icon: "◎", label: "Medium", sub: "Calm and clear" },
+        { value: "fast",   icon: "●", label: "Fast",   sub: "Focused and present" },
+      ]},
+      { id: "delivery", label: "Voice delivery", options: [
+        { value: "Flowing", icon: "∿", label: "Flowing", sub: "Natural and expressive" },
+        { value: "Even",    icon: "▬", label: "Even",    sub: "Steady and consistent" },
+      ]},
     ]},
     { id: "background", question: "Choose your background sound",               type: "options", options: BACKGROUNDS },
     { id: "length",     question: "How long would you like your session?",      type: "options", options: stripLockedOnIOS(getLengthOptions(plan, isAdmin), iosAppStore), lockedAction: (isAdmin || iosAppStore) ? undefined : "payment" },
     { id: "style",      question: "Choose your session style",                  type: "options", options: stripLockedOnIOS(getStyleOptions(plan, isAdmin), iosAppStore) },
     { id: "personalization", question: "Make it yours", subtitle: "Your session is being written for you — not pulled from a library. Anything you share shapes the script.", type: "personalization" },
-    { id: "affirmationStyle", question: "How should affirmations be voiced?", type: "options", options: [
-      { value: "You are", icon: "◎", label: "You are...", sub: "Second person — like a trusted guide" },
-      { value: "I am",    icon: "◦", label: "I am...",    sub: "First person — your own inner voice" },
-    ]},
-    { id: "backgroundIntensity", question: "How prominent should the background sound be?", type: "options", options: [
-      { value: "Subtle",    icon: "◦", label: "Subtle",    sub: "Barely there — voice is the focus" },
-      { value: "Balanced",  icon: "◎", label: "Balanced",  sub: "Equal blend of voice and sound" },
-      { value: "Immersive", icon: "●", label: "Immersive", sub: "Rich soundscape, deeply enveloping" },
+    { id: "finalTouches", question: "Final touches", type: "optionGroups", groups: [
+      { id: "affirmationStyle",    label: "How should affirmations be voiced?", options: [
+        { value: "You are", icon: "◎", label: "You are...", sub: "Second person — like a trusted guide" },
+        { value: "I am",    icon: "◦", label: "I am...",    sub: "First person — your own inner voice" },
+      ]},
+      { id: "backgroundIntensity", label: "How prominent should the background sound be?", options: [
+        { value: "Subtle",    icon: "◦", label: "Subtle",    sub: "Barely there — voice is the focus" },
+        { value: "Balanced",  icon: "◎", label: "Balanced",  sub: "Equal blend of voice and sound" },
+        { value: "Immersive", icon: "●", label: "Immersive", sub: "Rich soundscape, deeply enveloping" },
+      ]},
     ]},
   ];
   const total = steps.length;
@@ -2210,6 +2214,8 @@ useEffect(() => {
       if (!form[s.id].trim()) { setError("Please fill this in to continue."); return; }
     } else if (s.type === "personalization") {
       // All fields optional — always allow proceeding
+    } else if (s.type === "optionGroups") {
+      if (!s.groups.every((g) => form[g.id])) { setError("Please choose an option."); return; }
     } else {
       if (!form[s.id]) { setError("Please choose an option."); return; }
     }
@@ -4601,6 +4607,21 @@ useEffect(() => {
                 </>
               );
             })()
+          ) : current.type === "optionGroups" ? (
+            <>
+              {current.groups.map((g, gi) => (
+                <div key={g.id} style={{ marginBottom: gi < current.groups.length - 1 ? "1.75rem" : 0 }}>
+                  <div style={{ fontSize: "0.7rem", letterSpacing: "0.15em", textTransform: "uppercase", color: "#8a879e", marginBottom: "0.6rem" }}>
+                    {g.label}
+                  </div>
+                  <OptionList
+                    options={g.options}
+                    selected={form[g.id]}
+                    onSelect={(val) => { updateForm(g.id, val); setError(""); }}
+                  />
+                </div>
+              ))}
+            </>
           ) : (
             <OptionList
               options={current.options}
