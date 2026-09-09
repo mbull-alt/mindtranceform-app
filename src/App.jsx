@@ -48,6 +48,7 @@ function getProgramOptions(plan, isAdmin) {
     { value: "Weight Loss Mindset",  icon: "🦋", label: "Weight Loss Mindset",   sub: "Reshape how you see yourself" },
     { value: "Relationship Healing", icon: "💫", label: "Relationship Healing",  sub: "Open your heart, release the past", locked: !isPaid, badge: "🔒 Premium" },
     { value: "Abundance & Wealth",   icon: "💎", label: "Abundance & Wealth",    sub: "Reprogram your money mindset",      locked: !isPaid, badge: "🔒 Premium" },
+    { value: "Pain & Recovery",      icon: "🩹", label: "Pain & Recovery",       sub: "Recover, rest, and move without fear" },
   ];
 }
 
@@ -136,6 +137,7 @@ const GOAL_PROMPT = {
   "Weight Loss Mindset":  { question: "What do you tell yourself in the mirror?",  placeholder: "e.g. That I'll start properly on Monday, again" },
   "Relationship Healing": { question: "Who or what are you still carrying?",       placeholder: "e.g. My ex still narrates my head when I meet someone new" },
   "Abundance & Wealth":   { question: "What's your oldest belief about money?",    placeholder: "e.g. That people like me don't get to keep it" },
+  "Pain & Recovery":      { question: "What's your body dealing with right now?",  placeholder: "e.g. Six weeks after ACL surgery and I still can't sleep on that side" },
 };
 // Fallback for an unmapped program (or the fast-entry path, which never renders
 // this step at all). Placeholder stays situation-shaped, never category-shaped,
@@ -155,6 +157,7 @@ const VOICE_RECOMMENDATION = {
   "Quit Smoking":         "Male Calm",
   "Weight Loss Mindset":  "Female Warm",
   "Relationship Healing": "Female Warm",
+  "Pain & Recovery":      "Female Calm",
 };
 const DEFAULT_VOICE_RECOMMENDATION = "Female Calm";
 
