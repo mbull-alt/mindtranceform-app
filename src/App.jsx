@@ -1233,6 +1233,12 @@ export default function MindTranceformApp() {
   const [referralCode, setReferralCode]   = useState(null);
   const [referralStats, setReferralStats] = useState({ total: 0, joined: 0, monthsEarned: 0 });
 
+  // Sponsor pilot code (POST /pilot/redeem)
+  const [pilotOpen, setPilotOpen]     = useState(false);
+  const [pilotCode, setPilotCode]     = useState("");
+  const [pilotBusy, setPilotBusy]     = useState(false);
+  const [pilotResult, setPilotResult] = useState(null); // { ok, message }
+
   // Testimonial rating prompt
   const [ratingState, setRatingState]       = useState(null); // null | "prompt" | "message" | "done"
   const [ratingVal, setRatingVal]           = useState(0);
@@ -2308,6 +2314,33 @@ useEffect(() => {
         setReferralStats({ total: data.total, joined: data.joined, monthsEarned: data.monthsEarned });
       }
     } catch {}
+  }
+
+  // Redeems a sponsor pilot code for comped Pro, then re-syncs plan state
+  // through the normal /auth/verify path.
+  async function redeemPilotCode() {
+    if (!pilotCode.trim() || pilotBusy) return;
+    setPilotBusy(true);
+    setPilotResult(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(`${BACKEND_URL}/pilot/redeem`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ code: pilotCode.trim() }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        await fetchAndSetPlan(token, user?.email);
+        setPilotCode("");
+        setPilotResult({ ok: true, message: `You're in${data.pilot?.name ? ` — ${data.pilot.name}` : ""}. Pro access is now active.` });
+      } else {
+        setPilotResult({ ok: false, message: data.message || "That code couldn't be redeemed." });
+      }
+    } catch {
+      setPilotResult({ ok: false, message: "Something went wrong. Please try again." });
+    }
+    setPilotBusy(false);
   }
 
   async function fetchBlogPosts() {
@@ -3945,6 +3978,37 @@ useEffect(() => {
                   </>
                 );
               })()}
+            </div>
+          )}
+
+          {/* ── Pilot Code ── */}
+          {user?.email && (
+            <div style={{ ...S.card, marginTop: "0.75rem" }}>
+              {!pilotOpen ? (
+                <button style={{ ...S.resetBtn, margin: 0, padding: 0 }} onClick={() => setPilotOpen(true)}>
+                  Have a pilot code?
+                </button>
+              ) : (
+                <>
+                  <div style={{ fontSize: "1rem", fontWeight: 300, marginBottom: "0.4rem", color: "#e8e6f0" }}>Pilot Code</div>
+                  <div style={{ fontSize: "0.8rem", color: "#8a879e", lineHeight: 1.65, marginBottom: "1rem" }}>
+                    If your organization gave you a pilot code, enter it here to unlock Pro.
+                  </div>
+                  <input style={{ ...S.input, marginBottom: "0.75rem", textTransform: "uppercase" }}
+                    placeholder="Code" value={pilotCode} autoCapitalize="characters" autoComplete="off" maxLength={40}
+                    onChange={(e) => setPilotCode(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") redeemPilotCode(); }} />
+                  <button style={{ ...S.btnPrimary, width: "100%", opacity: pilotBusy || !pilotCode.trim() ? 0.6 : 1 }}
+                    disabled={pilotBusy || !pilotCode.trim()} onClick={redeemPilotCode}>
+                    {pilotBusy ? "Checking…" : "Redeem"}
+                  </button>
+                  {pilotResult && (
+                    <div style={{ fontSize: "0.8rem", marginTop: "0.75rem", color: pilotResult.ok ? "#a8d8c8" : "#e87c7c" }}>
+                      {pilotResult.message}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           )}
 
