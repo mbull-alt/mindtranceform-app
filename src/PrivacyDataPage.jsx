@@ -21,7 +21,7 @@ export function PrivacyDataPage({ onBack }) {
       <button style={T.backBtn} onClick={onBack}>← Back</button>
 
       <h1 style={T.h1}>How Mind Tranceform uses your data</h1>
-      <p style={T.meta}>Last updated: August 27, 2026</p>
+      <p style={T.meta}>Last updated: December 15, 2026</p>
 
       <div style={T.hi}>
         Mind Tranceform generates personalized hypnosis sessions from what you share with us. This page explains exactly what we store, what we don't, and why.
@@ -72,6 +72,11 @@ export function PrivacyDataPage({ onBack }) {
               <td style={T.td}>Your PHQ-8 and GAD-7 wellness check-in answers, scores and severity bands (optional — you never have to take one)</td>
               <td style={T.td}>Until you delete your account</td>
               <td style={T.td}>So you can see your own history over time</td>
+            </tr>
+            <tr>
+              <td style={T.td}>A random identifier for each device you sign in on, with a label such as "iPhone, Safari" and when it was last used (not your IP address or location)</td>
+              <td style={T.td}>Until you delete your account. You can remove a device at any time under Account → Your devices</td>
+              <td style={T.td}>To enforce the limit of devices per account, which discourages sharing one login, and to show you where you're signed in</td>
             </tr>
           </tbody>
         </table>
