@@ -25,6 +25,24 @@ export function rememberDeviceId(id) {
   try { localStorage.setItem(DEVICE_KEY, id); } catch {}
 }
 
+// The backend allows credentials only for an allowlist of origins (server.js,
+// CREDENTIAL_ORIGINS); everyone else gets "*", and a browser rejects a "*"
+// response to a credentialed request. So ask for credentials (the cookie
+// fallback) only on those origins. White-label domains and preview URLs rely
+// on the X-Device-Id header alone. Keep this list in step with the backend's.
+const CREDENTIAL_ORIGINS = [
+  "https://app.mindtranceformapp.com",
+  ...String(import.meta.env.VITE_CORS_CREDENTIAL_ORIGINS || "").split(","),
+].map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+
+export function deviceCredentials() {
+  try {
+    return CREDENTIAL_ORIGINS.includes(window.location.origin) ? "include" : "omit";
+  } catch {
+    return "omit";
+  }
+}
+
 export function deviceHeaders() {
   const id = getDeviceId();
   return id ? { "X-Device-Id": id } : {};
@@ -45,7 +63,7 @@ async function removeDeviceRequest({ backendUrl, getToken, id }) {
   const res = await fetch(`${backendUrl}/account/devices/${encodeURIComponent(id)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}`, ...deviceHeaders() },
-    credentials: "include",
+    credentials: deviceCredentials(),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message || "Couldn't remove that device. Please try again.");
@@ -213,7 +231,7 @@ export function DevicesSection({ S, backendUrl, getToken }) {
       const token = await getToken();
       const res = await fetch(`${backendUrl}/account/devices`, {
         headers: { Authorization: `Bearer ${token}`, ...deviceHeaders() },
-        credentials: "include",
+        credentials: deviceCredentials(),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || "Couldn't load your devices.");
