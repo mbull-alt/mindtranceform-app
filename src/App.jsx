@@ -8,6 +8,7 @@ import { ClinicalDisclaimerPage } from "./ClinicalDisclaimerPage.jsx";
 import { CrisisResourcesPage } from "./CrisisResourcesPage.jsx";
 import { SupportPage } from "./SupportPage.jsx";
 import { ClinicalAssessmentScreen, ProgressScreen } from "./ClinicalAssessments.jsx";
+import { DeviceGate, DevicesSection, deviceHeaders, rememberDeviceId } from "./DeviceAccess.jsx";
 
 const BACKEND_URL = "https://mindtranceform-backend.onrender.com";
 const supabase = createClient(
@@ -1248,6 +1249,8 @@ export default function MindTranceformApp() {
 
   // Legal modals
   const [legalModal, setLegalModal] = useState(null); // null | "privacy" | "terms"
+  // Device limit screen: null | { type: "limit"|"revoked"|"unregistered"|"blocked", ... }. See DeviceAccess.jsx.
+  const [deviceGate, setDeviceGate] = useState(null);
   const [termsChecked, setTermsChecked] = useState(false);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [showCreateAccount, setShowCreateAccount] = useState(false);
@@ -1684,10 +1687,28 @@ useEffect(() => {
     try {
       const res = await fetch(`${BACKEND_URL}/auth/verify`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, ...deviceHeaders() },
+        credentials: "include", // device_id cookie: fallback device identity
       });
-      const data = await res.json();
-      if (!data.success) return;
+      const data = await res.json().catch(() => ({}));
+      if (data.device_id) rememberDeviceId(data.device_id);
+
+      // Device limit: never swallow these. Each one gets a screen with a way out.
+      if (res.status === 409 && data.code === "device_limit_reached") {
+        setDeviceGate({ type: "limit", limit: data.limit, devices: data.devices || [] });
+        return "device_limit_reached";
+      }
+      if (res.status === 403) {
+        console.error("[auth/verify] 403", data.error);
+        setDeviceGate({ type: "blocked", message: data.message });
+        return "blocked";
+      }
+      if (!res.ok || !data.success) {
+        // Not a refusal (expired token, server error): keep the cached plan.
+        console.error("[auth/verify] failed", res.status, data.error);
+        return "error";
+      }
+      setDeviceGate(null);
 
       // Gating state: the effective (paid-or-comped, whichever is higher)
       // tier — every feature gate reads this. A previous version of this only
@@ -1716,7 +1737,11 @@ useEffect(() => {
 
       setCreatorAccess(data.creator_access || null);
       setIsComped(!!data.is_entitled_to_pro && !data.is_subscriber);
-    } catch {}
+      return "ok";
+    } catch (err) {
+      console.error("[auth/verify] network error", err?.message);
+      return "error";
+    }
   }
 
   // ─── PHQ-8 / GAD-7 clinical assessments ────────────────────────────────────
@@ -2100,7 +2125,8 @@ useEffect(() => {
       });
       const response = await fetch(`${BACKEND_URL}/generate-session`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "text/event-stream", ...deviceHeaders() },
+        credentials: "include",
         body,
       });
 
@@ -2182,6 +2208,13 @@ useEffect(() => {
       }
       if (data.error === "topic_blocked") { setTopicBlocked(true); return; }
       if (data.error === "guest_limit") { setView("payment"); return; }
+      if (data.code === "device_revoked" || data.code === "device_unregistered") {
+        // Leave them on the retry screen behind the gate, so nothing is lost.
+        setError("Your session wasn't created. Once this device is confirmed, try again.");
+        setView("genError");
+        setDeviceGate({ type: data.code === "device_revoked" ? "revoked" : "unregistered" });
+        return;
+      }
       throw new Error(typeof data.error === "string" ? data.error : "Generation failed. Please try again.");
     } catch (e) {
       const isNetwork = e instanceof TypeError && e.message.toLowerCase().includes("fetch");
@@ -2488,6 +2521,25 @@ useEffect(() => {
       </div>
     </div>
   ) : null;
+
+  // ── DEVICE LIMIT ── (above every view: never a blank screen or a raw error)
+  if (deviceGate && user?.email) {
+    return (
+      <DeviceGate
+        S={S}
+        gate={deviceGate}
+        backendUrl={BACKEND_URL}
+        getToken={getToken}
+        onRecheck={async () => {
+          const token = await getToken();
+          if (!token) { setDeviceGate(null); setView("auth"); return "error"; }
+          return fetchAndSetPlan(token, user?.email);
+        }}
+        onSignIn={async () => { setDeviceGate(null); await handleLogout(); setView("auth"); }}
+        onSignOut={async () => { setDeviceGate(null); await handleLogout(); setView("landing"); }}
+      />
+    );
+  }
 
   // ── LEGAL PAGES ──
   if (view === "terms")       return <TermsPage       onBack={() => window.history.length > 1 ? window.history.back() : setView("landing")} />;
@@ -3883,6 +3935,9 @@ useEffect(() => {
               </div>
             )}
           </div>
+
+          {/* ── Your devices ── */}
+          {user?.email && <DevicesSection S={S} backendUrl={BACKEND_URL} getToken={getToken} />}
 
           {/* ── Delete Account ── */}
           {user?.email && (
