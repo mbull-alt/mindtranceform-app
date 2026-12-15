@@ -8,7 +8,7 @@ import { ClinicalDisclaimerPage } from "./ClinicalDisclaimerPage.jsx";
 import { CrisisResourcesPage } from "./CrisisResourcesPage.jsx";
 import { SupportPage } from "./SupportPage.jsx";
 import { ClinicalAssessmentScreen, ProgressScreen } from "./ClinicalAssessments.jsx";
-import { DeviceGate, DevicesSection, deviceHeaders, rememberDeviceId } from "./DeviceAccess.jsx";
+import { DeviceGate, DevicesSection, deviceHeaders, deviceCredentials, rememberDeviceId } from "./DeviceAccess.jsx";
 
 const BACKEND_URL = "https://mindtranceform-backend.onrender.com";
 const supabase = createClient(
@@ -1688,7 +1688,7 @@ useEffect(() => {
       const res = await fetch(`${BACKEND_URL}/auth/verify`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, ...deviceHeaders() },
-        credentials: "include", // device_id cookie: fallback device identity
+        credentials: deviceCredentials(), // device_id cookie fallback, allowlisted origins only
       });
       const data = await res.json().catch(() => ({}));
       if (data.device_id) rememberDeviceId(data.device_id);
@@ -2126,7 +2126,7 @@ useEffect(() => {
       const response = await fetch(`${BACKEND_URL}/generate-session`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "text/event-stream", ...deviceHeaders() },
-        credentials: "include",
+        credentials: deviceCredentials(),
         body,
       });
 
