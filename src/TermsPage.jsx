@@ -49,7 +49,7 @@ export function TermsPage({ onBack }) {
       <p style={T.p}>You are responsible for maintaining the confidentiality of your account credentials and for all activity that occurs under your account. Notify us immediately at <strong>support@mindtranceformapp.com</strong> if you suspect unauthorized access. We reserve the right to terminate accounts that violate these Terms.</p>
 
       <h2 style={T.h2}>5. Payments and Refund Policy</h2>
-      <p style={T.p}>Mind Tranceform offers subscription plans and one-time session purchases processed through Stripe. All prices are in USD and do not include applicable taxes.</p>
+      <p style={T.p}>Mind Tranceform offers subscription plans processed through Stripe. All prices are in USD and do not include applicable taxes.</p>
       <div style={T.warn}>
         <strong>Refund Policy:</strong>
         <ul style={T.ul}>

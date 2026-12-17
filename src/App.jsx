@@ -100,11 +100,8 @@ function getStyleOptions(plan, isAdmin) {
 // Annual prices are "limited time" (decided 2026-06-19) — see
 // Discussions/code-prompts/annual-pricing-stripe-live.md. Stripe Price objects
 // created 2026-07-09: Premium annual price_1Trjhu20DZybuAfdynOedTqC ($149.99/yr),
-// Pro annual price_1Trji020DZybuAfd9zBo0xk1 ($299.99/yr). No annual option for
-// Single (one-time, not a subscription).
+// Pro annual price_1Trji020DZybuAfd9zBo0xk1 ($299.99/yr).
 const PAID_PLANS = [
-  { id: "single",  label: "Single Session", sub: "One custom session · 5 min",        accent: "#8a879e",
-    monthly: { price: 14.99, period: "" }, annual: null },
   { id: "premium", label: "Premium",        sub: "Unlimited sessions · up to 15 min", accent: "#a8d8c8",
     monthly: { price: 19.99, period: "/mo" }, annual: { price: 149.99, period: "/yr" } },
   { id: "pro",     label: "Pro",            sub: "Unlimited sessions · up to 30 min", accent: "#c9a8d8",
@@ -423,7 +420,7 @@ const TERMS_TEXT = [
   { h2: "User Responsibilities" },
   { p: "You agree to provide accurate information, not to misuse the service, not to resell or commercially distribute generated audio, and not to share account access." },
   { h2: "Payments and Subscriptions" },
-  { p: "Subscriptions renew automatically unless cancelled. You may cancel at any time through the app. Payments are processed by Stripe. No refunds for partially used billing periods unless required by law. Single session purchases are non-refundable once the session has been generated." },
+  { p: "Subscriptions renew automatically unless cancelled. You may cancel at any time through the app. Payments are processed by Stripe. No refunds for partially used billing periods unless required by law." },
   { h2: "Intellectual Property" },
   { p: "Generated audio sessions are licensed to you for personal use only. You may not distribute, sell, or commercially exploit session content." },
   { h2: "Account Termination" },
@@ -1513,7 +1510,7 @@ useEffect(() => {
         // server-verified values.
         localStorage.setItem("mt_billing_plan", newPlan);
         setBillingPlan(newPlan);
-        const planLabel = { single: "Single Session", premium: "Premium", pro: "Pro" }[newPlan] || newPlan;
+        const planLabel = { premium: "Premium", pro: "Pro" }[newPlan] || newPlan;
         setWelcomeMsg(`Welcome to Mind Tranceform ${planLabel}. Your personalized sessions are ready.`);
       }
       window.history.replaceState({}, "", window.location.pathname);
@@ -2567,16 +2564,9 @@ useEffect(() => {
     ];
     const PLANS = [
       { label: "Free",    price: "$0",      period: "",    sub: "1 personalized session · 5 min",        accent: "#8a879e" },
-      { label: "Single",  price: "$14.99",  period: "",    sub: "1 premium session · 5 min",             accent: "#8a879e" },
       { label: "Premium", price: "$19.99",  period: "/mo", sub: "Unlimited sessions · up to 15 min",     accent: "#a8d8c8" },
       { label: "Pro",     price: "$29.99",  period: "/mo", sub: "Unlimited sessions · up to 30 min",     accent: "#c9a8d8" },
     ];
-    const PLACEHOLDERS = [
-      { user_name: "Sarah",   program: "Sleep",            rating: 5, message: "Hearing my name in the meditation changed everything. It felt like it was made just for me." },
-      { user_name: "James",   program: "Stress & Anxiety", rating: 5, message: "I've tried every meditation app. This is the first one that actually feels personal." },
-      { user_name: "Maria",   program: "Sleep",            rating: 5, message: "I listen every night before bed. My sleep has completely changed in 3 weeks." },
-    ];
-    const reviews = PLACEHOLDERS;
     const lbl = (text) => (
       <h2 style={{ fontSize: "0.65rem", fontWeight: 400, letterSpacing: "0.28em", textTransform: "uppercase", color: "#8a879e", marginBottom: "1.25rem", marginTop: "0.25rem" }}>{text}</h2>
     );
@@ -2645,39 +2635,37 @@ useEffect(() => {
             ))}
           </div>
 
-          {/* ── Pricing ── */}
-          {lbl("Pricing")}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem", marginBottom: "2rem" }}>
-            {PLANS.map((p) => (
-              <div key={p.label} style={{ background: "rgba(255,255,255,0.04)", border: `0.5px solid ${p.accent === "#8a879e" ? "rgba(255,255,255,0.08)" : p.accent}`, borderRadius: 12, padding: "1rem", textAlign: "center" }}>
-                <div style={{ fontSize: "0.72rem", letterSpacing: "0.12em", textTransform: "uppercase", color: p.accent, marginBottom: "0.4rem" }}>{p.label}</div>
-                <div style={{ fontSize: "1.3rem", fontWeight: 300, color: "#e8e6f0" }}>{p.price}<span style={{ fontSize: "0.72rem", color: "#8a879e" }}>{p.period}</span></div>
-                <div style={{ fontSize: "0.72rem", color: "#8a879e", lineHeight: 1.5, marginTop: "0.4rem" }}>{p.sub}</div>
+          {/* ── Pricing ── (hidden on iOS: Guideline 3.1.1) */}
+          {!iosAppStore && (
+            <>
+              {lbl("Pricing")}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem", marginBottom: "2rem" }}>
+                {PLANS.map((p) => (
+                  <div key={p.label} style={{ gridColumn: p.label === "Free" ? "1 / -1" : undefined, background: "rgba(255,255,255,0.04)", border: `0.5px solid ${p.accent === "#8a879e" ? "rgba(255,255,255,0.08)" : p.accent}`, borderRadius: 12, padding: "1rem", textAlign: "center" }}>
+                    <div style={{ fontSize: "0.72rem", letterSpacing: "0.12em", textTransform: "uppercase", color: p.accent, marginBottom: "0.4rem" }}>{p.label}</div>
+                    <div style={{ fontSize: "1.3rem", fontWeight: 300, color: "#e8e6f0" }}>{p.price}<span style={{ fontSize: "0.72rem", color: "#8a879e" }}>{p.period}</span></div>
+                    {(() => {
+                      const paid = PAID_PLANS.find((x) => x.label === p.label);
+                      if (!paid) return null;
+                      const save = Math.round((1 - paid.annual.price / (paid.monthly.price * 12)) * 100);
+                      return (
+                        <div style={{ fontSize: "0.72rem", color: "#a8d8c8", marginTop: "0.25rem" }}>
+                          or ${paid.annual.price.toFixed(2)}/yr · save {save}%
+                        </div>
+                      );
+                    })()}
+                    <div style={{ fontSize: "0.72rem", color: "#8a879e", lineHeight: 1.5, marginTop: "0.4rem" }}>{p.sub}</div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
           <button
             style={{ ...S.btnPrimary, width: "100%", marginBottom: "2rem" }}
             onClick={() => { setAuthMode("signup"); setView("auth"); }}
           >
             Start Free — No Card Needed ✦
           </button>
-
-          {/* ── Testimonials ── */}
-          {lbl("What people are saying")}
-          <div style={{ display: "grid", gap: "0.65rem", marginBottom: "2rem" }}>
-            {reviews.map((t, i) => (
-              <div key={i} style={{ ...S.card, padding: "1rem 1.1rem", margin: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.4rem" }}>
-                  <div style={{ display: "flex", gap: 1 }}>
-                    {[1,2,3,4,5].map((n) => <span key={n} style={{ color: n <= t.rating ? "#d4b896" : "rgba(255,255,255,0.15)", fontSize: "0.7rem" }}>★</span>)}
-                  </div>
-                  <span style={{ fontSize: "0.68rem", color: "#8a879e", letterSpacing: "0.08em" }}>{t.user_name} · {t.program}</span>
-                </div>
-                <div style={{ fontSize: "0.82rem", color: "#c8c5d8", lineHeight: 1.65, fontStyle: "italic" }}>"{t.message}"</div>
-              </div>
-            ))}
-          </div>
 
           {/* ── Sign in link ── */}
           <div style={{ textAlign: "center", marginBottom: "1rem" }}>
@@ -2921,22 +2909,15 @@ useEffect(() => {
         {/* Testimonials */}
 
         {(() => {
-          const PLACEHOLDERS = [
-            { user_name: "Sarah",   program: "Sleep",            rating: 5, message: "Hearing my name in the meditation changed everything. It felt like it was made just for me." },
-            { user_name: "James",   program: "Stress & Anxiety", rating: 5, message: "I've tried every meditation app. This is the first one that actually feels personal." },
-            { user_name: "Maria",   program: "Sleep",            rating: 5, message: "I listen every night before bed. My sleep has completely changed in 3 weeks." },
-            { user_name: "David",   program: "Abundance",        rating: 4, message: "The abundance session is powerful. I listen every morning before work." },
-            { user_name: "Lisa",    program: "Stress & Anxiety", rating: 5, message: "I was skeptical about hypnosis but this is genuinely relaxing and effective." },
-            { user_name: "Michael", program: "Stress & Anxiety", rating: 5, message: "My therapist recommended trying this alongside our sessions. Best decision." },
-          ];
-          const items = testimonials.length > 0 ? testimonials : PLACEHOLDERS;
+          // Real, submitted testimonials only. Show nothing until there are some.
+          if (testimonials.length === 0) return null;
           return (
             <div style={{ marginTop: "2rem", paddingBottom: "1rem" }}>
               <div style={{ fontSize: "0.68rem", letterSpacing: "0.22em", textTransform: "uppercase", color: "#8a879e", textAlign: "center", marginBottom: "1rem" }}>
                 What people are saying
               </div>
               <div style={{ display: "grid", gap: "0.65rem" }}>
-                {items.slice(0, 6).map((t, i) => (
+                {testimonials.slice(0, 6).map((t, i) => (
                   <div key={i} style={{ ...S.card, padding: "1rem 1.1rem", margin: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.4rem" }}>
                       <div style={{ display: "flex", gap: 1 }}>
@@ -3822,7 +3803,6 @@ useEffect(() => {
   // ── ACCOUNT ──
   if (view === "account") {
     const planMeta = {
-      single:  { label: "Single Session", price: "$14.99",       period: "one-time", accent: "#8a879e" },
       premium: { label: "Premium",         price: "$19.99/mo",    period: "monthly",  accent: "#a8d8c8" },
       pro:     { label: "Pro",             price: "$29.99/mo",    period: "monthly",  accent: "#c9a8d8" },
     };
